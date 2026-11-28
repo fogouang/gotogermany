@@ -144,7 +144,31 @@ class ExamService:
             return await self.subject_repo.get_by_id_or_404(subject_id)
         return await self.subject_repo.update(subject_id, **update_data)
 
-    async def delete_subject(self, subject_id: UUID) -> bool:
+    async def delete_subject(self, subject_id: UUID, force: bool = False) -> bool:
+        from sqlalchemy import delete, func, select
+        from app.modules.assignments.models import Assignment
+
+        used = await self.db.scalar(
+            select(func.count())
+            .select_from(Assignment)
+            .where(Assignment.subject_id == subject_id)
+        )
+
+        if used and not force:
+            raise BadRequestException(
+                detail=(
+                    f"Ce sujet est utilisé dans {used} devoir(s). "
+                    "Confirmez la suppression forcée pour supprimer aussi ces devoirs."
+                )
+            )
+
+        if used:
+            # Suppression forcée : les devoirs liés partent avec le sujet
+            await self.db.execute(
+                delete(Assignment).where(Assignment.subject_id == subject_id)
+            )
+            await self.db.flush()
+
         return await self.subject_repo.delete(subject_id)
 
     # ── Modules ──────────────────────────────────────────

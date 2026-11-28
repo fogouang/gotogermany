@@ -670,7 +670,8 @@
       "placeholder": "Écrivez votre réponse ici...",
       "suggested_time": "Temps suggéré : {minutes} minutes",
       "too_short": "⚠️ Trop court",
-      "length_ok": "✓ Longueur OK"
+      "length_ok": "✓ Longueur OK",
+      "min": "Au moins"
     },
     "sprechen": {
       "oral_section_title": "Section orale - Examinateur requis",
@@ -2306,6 +2307,9 @@
     "start_error": "Impossible de démarrer l'épreuve. Réessayez.",
     "finish_error": "La correction a échoué. Vos crédits ont été rendus.",
     "mic_level": "Micro",
+    "phase_read": "Lecture de la consigne",
+    "read_hint": "Lisez la situation et la tâche. Le temps de préparation commence ensuite.",
+    "read_skip": "J'ai lu, commencer la préparation",
     "mic_silent": "Aucun son capté depuis quelques secondes. Vérifiez que votre micro est branché et autorisé, puis parlez plus fort."
   }
 }

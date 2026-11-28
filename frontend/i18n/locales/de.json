@@ -679,7 +679,8 @@
       "placeholder": "Schreiben Sie hier Ihre Antwort...",
       "suggested_time": "Empfohlene Zeit: {minutes} Minuten",
       "too_short": "⚠️ Zu kurz",
-      "length_ok": "✓ Länge OK"
+      "length_ok": "✓ Länge OK",
+      "min": "Mindestens"
     },
     "sprechen": {
       "oral_section_title": "Mündlicher Teil - Prüfer erforderlich",
@@ -2310,6 +2311,9 @@
     "start_error": "Die Prüfung konnte nicht gestartet werden. Bitte erneut versuchen.",
     "finish_error": "Die Bewertung ist fehlgeschlagen. Ihre Credits wurden erstattet.",
     "mic_level": "Mikro",
+    "phase_read": "Aufgabe lesen",
+    "read_hint": "Lesen Sie die Situation und die Aufgabe. Danach beginnt die Vorbereitungszeit.",
+    "read_skip": "Gelesen, Vorbereitung starten",
     "mic_silent": "Seit einigen Sekunden wird kein Ton aufgenommen. Prüfen Sie, ob Ihr Mikrofon angeschlossen und freigegeben ist, und sprechen Sie lauter."
   }
 }

@@ -680,7 +680,8 @@
       "placeholder": "Write your answer here...",
       "suggested_time": "Suggested time: {minutes} minutes",
       "too_short": "⚠️ Too short",
-      "length_ok": "✓ Length OK"
+      "length_ok": "✓ Length OK",
+      "min": "At least"
     },
     "sprechen": {
       "oral_section_title": "Oral section - Examiner required",
@@ -2305,6 +2306,9 @@
     "start_error": "Could not start the exam. Please try again.",
     "finish_error": "Grading failed. Your credits have been refunded.",
     "mic_level": "Mic",
+    "phase_read": "Read the task",
+    "read_hint": "Read the situation and the task. Preparation time starts afterwards.",
+    "read_skip": "Done reading, start preparation",
     "mic_silent": "No sound picked up for a few seconds. Check that your microphone is connected and allowed, then speak louder."
   }
 }

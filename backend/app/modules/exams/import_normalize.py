@@ -70,7 +70,13 @@ def _plays(instructions: str) -> int | None:
 
 
 def _words(instructions: str) -> int | None:
-    m = re.search(r"(?:circa|ca\.?)\s*(\d+)\s*Wörter", instructions or "", re.IGNORECASE)
+    """Nombre de mots demandé dans la consigne :
+    « ca. 80 Wörter », « ca. 100–150 Wörter » (borne basse), « mindestens 200 Wörter »."""
+    m = re.search(
+        r"(?:circa|ca\.?|mindestens|mind\.)\s*(\d+)(?:\s*[–-]\s*\d+)?\s*Wörter",
+        instructions or "",
+        re.IGNORECASE,
+    )
     return int(m.group(1)) if m else None
 
 
@@ -132,7 +138,9 @@ def _teil(teil: dict, module_slug: str) -> dict:
         if t.get("content_points") and not t.get("prompts"):
             t["prompts"] = t.pop("content_points")
         if not t.get("word_count_target"):
-            t["word_count_target"] = _words(t.get("instructions", "")) or 30
+            t["word_count_target"] = (
+                t.get("word_count_min") or _words(t.get("instructions", "")) or 30
+            )
         # Lettre à « Frau / Herr ... » : registre formel (Sie)
         if not t.get("register") and re.search(r"\b(Frau|Herrn?)\s+[A-ZÄÖÜ]", t.get("scenario", "")):
             t["register"] = "formell"

@@ -470,7 +470,12 @@ const hasAudio = computed(() =>
 
 const sprechenLink = computed(() => {
   const id = route.query.subjectId as string | undefined;
-  return id ? localePath(`/dashboard/sprechen/${id}`) : null;
+  if (!id) return null;
+  // TestDaF : page dédiée (lecture, préparation, enregistrement)
+  const isTestDaf = slugOf(route.params.slug as string).includes("testdaf");
+  return localePath(
+    isTestDaf ? `/dashboard/sprechen/testdaf/${id}` : `/dashboard/sprechen/${id}`,
+  );
 });
 
 // ── Taille du texte ───────────────────────────────────

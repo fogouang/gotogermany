@@ -4,8 +4,9 @@
  * Sprechen TestDaF en mode enregistré, fidèle au TestDaF digital.
  * Tout le déroulé vit ici ; la page ne fait que l'affichage.
  *
- * Pour chaque tâche : graphique à regarder, déclaration audio du
- * camarade, préparation imposée, question de l'interlocuteur, puis
+ * Pour chaque tâche : lecture de la consigne, graphique à regarder,
+ * déclaration audio du camarade, préparation imposée (le chrono ne part
+ * qu'après la lecture), question de l'interlocuteur, puis
  * enregistrement coupé à la fin du temps de parole. Les 7 tâches
  * s'enchaînent sans pause, comme à l'examen.
  *
@@ -27,6 +28,7 @@ export type TestDafStage =
   | "result"
   | "error";
 export type TestDafPhase =
+  | "read"
   | "grafik"
   | "listen"
   | "prep"
@@ -42,6 +44,12 @@ export type TestDafErrorCode =
 // que pour l'oral Gemini (live_client.GEMINI_INPUT_SAMPLE_RATE).
 const CAPTURE_SAMPLE_RATE = 16000;
 const QUESTION_AUDIO_MAX_SECONDS = 30;
+
+// Lecture de la consigne avant la préparation : durée selon la longueur
+// du texte à lire (environ 2,5 mots par seconde), bornée
+const READ_MIN_SECONDS = 15;
+const READ_MAX_SECONDS = 45;
+const READ_WORDS_PER_SECOND = 2.5;
 
 // Niveau micro : gain d'affichage, seuil de voix (RMS) et délai avant l'alerte « rien n'est capté »
 const MIC_LEVEL_GAIN = 8;
@@ -102,7 +110,7 @@ export function useTestDafSprechen(subjectId: string) {
 
   const currentTask = computed(() => tasks.value[taskIndex.value] ?? null);
   const showCountdown = computed(() =>
-    ["grafik", "prep", "speaking"].includes(phase.value),
+    ["read", "grafik", "prep", "speaking"].includes(phase.value),
   );
   const progressPercent = computed(() =>
     phaseTotal.value
@@ -213,20 +221,41 @@ export function useTestDafSprechen(subjectId: string) {
     }
   }
 
+  // Temps de lecture de la consigne (situation + tâche, + texte de l'annonce
+  // en tâche 7). Le texte chronométré de la tâche 3 n'est pas compté ici :
+  // il a ses propres 4 minutes.
+  function readSecondsFor(task: TestDafTaskOut, textHasOwnTimer: boolean) {
+    const toRead = [
+      task.situation ?? "",
+      task.instructions ?? "",
+      textHasOwnTimer ? "" : (task.stimulus_text ?? ""),
+    ].join(" ");
+    const words = toRead.split(/\s+/).filter(Boolean).length;
+    return Math.min(
+      READ_MAX_SECONDS,
+      Math.max(READ_MIN_SECONDS, Math.round(words / READ_WORDS_PER_SECOND)),
+    );
+  }
+
   // ── Déroulé d'une tâche ──
   async function runTask(task: TestDafTaskOut) {
-    const taskStart = Date.now();
     const hideAfter = task.stimulus_hidden_after_seconds ?? null;
+    const textHasOwnTimer = !!task.stimulus_text && hideAfter != null;
+
+    // 0. Lecture de la consigne : aucun chrono de préparation pendant ce temps.
+    //    Le texte de la tâche 3 n'apparaît qu'ensuite, avec ses 4 minutes.
+    if (aborted) return;
+    phase.value = "read";
+    textVisible.value = !!task.stimulus_text && !textHasOwnTimer;
+    stopRequested = false;
+    await countdown(readSecondsFor(task, textHasOwnTimer), undefined, () => stopRequested);
+    if (aborted) return;
     textVisible.value = !!task.stimulus_text;
-    const updateText = () => {
-      if (hideAfter != null && (Date.now() - taskStart) / 1000 >= hideAfter)
-        textVisible.value = false;
-    };
 
     // 1. Graphique à regarder (il reste affiché ensuite)
     if (task.grafik && task.grafik_seconds) {
       phase.value = "grafik";
-      await countdown(task.grafik_seconds, updateText);
+      await countdown(task.grafik_seconds);
     }
 
     // 2. Déclaration du camarade (tâches 4 et 6)
@@ -240,9 +269,14 @@ export function useTestDafSprechen(subjectId: string) {
       }
     }
 
-    // 3. Préparation imposée
+    // 3. Préparation imposée (le texte de la tâche 3 disparaît à la fin de son temps)
     if (aborted) return;
     phase.value = "prep";
+    const prepStart = Date.now();
+    const updateText = () => {
+      if (hideAfter != null && (Date.now() - prepStart) / 1000 >= hideAfter)
+        textVisible.value = false;
+    };
     await countdown(task.prep_seconds, updateText);
     if (hideAfter != null) textVisible.value = false;
 
@@ -343,6 +377,11 @@ export function useTestDafSprechen(subjectId: string) {
     stopRequested = true;
   }
 
+  // Fin de lecture de la consigne : lance la préparation tout de suite
+  function skipReading() {
+    if (phase.value === "read") stopRequested = true;
+  }
+
   function stopEverything() {
     aborted = true;
     currentAudio?.pause();
@@ -399,6 +438,7 @@ export function useTestDafSprechen(subjectId: string) {
     // actions
     start,
     finishSpeakingEarly,
+    skipReading,
     abandon,
   };
 }

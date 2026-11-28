@@ -382,7 +382,15 @@ const tips = computed(() => [
 // ── Lancement ──
 const sessionPath = `/dashboard/examens/${slug}/session`;
 
+// TestDaF : le Sprechen a sa propre page (lecture, préparation, enregistrement)
+const isTestDaf = slug.toLowerCase().includes("testdaf");
+const isSprechen = (s: string) => /sprech|muendlich|mündlich/i.test(s || "");
+
 const startModule = (module: any) => {
+  if (isTestDaf && isSprechen(module.slug)) {
+    navigateTo(localePath(`/dashboard/sprechen/testdaf/${subjectId}`));
+    return;
+  }
   const query = module._mergedSlugs
     ? { examId, subjectId, moduleSlugs: module._mergedSlugs.join(",") }
     : { examId, subjectId, moduleSlug: module.slug };

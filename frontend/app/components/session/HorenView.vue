@@ -154,9 +154,12 @@
     <div v-else class="flex-1 min-h-0 flex flex-col lg:flex-row">
       <!-- ── Colonne gauche : consigne + audios ── -->
       <section
-        class="bg-card border-line lg:w-1/2 lg:border-r lg:overflow-y-auto lg:min-h-0"
+        :class="[
+          'bg-card border-line lg:overflow-y-auto lg:min-h-0',
+          inlineTabelle ? 'lg:w-full' : 'lg:w-1/2 lg:border-r',
+        ]"
       >
-        <div class="p-5 sm:p-6 space-y-4">
+        <div :class="['p-5 sm:p-6 space-y-4', inlineTabelle ? 'max-w-3xl mx-auto' : '']">
           <!-- Consigne -->
           <div
             class="rounded-leaf border border-primary/20 bg-primary/5 px-4 py-3"
@@ -254,7 +257,14 @@
             >
               {{ cfg.slide }}
             </p>
-            <template v-if="cfg.tabelle?.rows">
+            <TestdafNotizTabelle
+              v-if="inlineTabelle"
+              :tabelle="cfg.tabelle"
+              :questions="questions"
+              :answers="answers"
+              @answer="(id: string, val: any) => emit('answer', id, val)"
+            />
+            <template v-else-if="cfg.tabelle?.rows">
               <p v-if="cfg.tabelle.title" class="font-bold text-ink text-sm">
                 {{ cfg.tabelle.title }}
               </p>
@@ -359,7 +369,7 @@
       </section>
 
       <!-- ── Colonne droite : affirmations ── -->
-      <section class="lg:w-1/2 lg:overflow-y-auto lg:min-h-0">
+      <section v-if="!inlineTabelle" class="lg:w-1/2 lg:overflow-y-auto lg:min-h-0">
         <div class="p-5 sm:p-6 max-w-2xl mx-auto space-y-6">
           <!-- Exemple 0 (ECL) -->
           <div
@@ -489,6 +499,7 @@ import AudioPlayer from "~/components/session/AudioPlayer.vue";
 import FehlerZusammenfassung from "~/components/session/FehlerZusammenfassung.vue";
 import WoerterImTranskript from "~/components/session/WoerterImTranskript.vue";
 import ZuordnungBlock from "~/components/session/ZuordnungBlock.vue";
+import TestdafNotizTabelle from "~/components/session/TestdafNotizTabelle.vue";
 
 type Track = {
   key: string;
@@ -713,9 +724,21 @@ const SPECIAL_FORMATS = new Set([
   "woerter_im_transkript",
   "zuordnung",
 ]);
+
 const perTextLayout = computed(
   () => tracks.value.length > 1 && !SPECIAL_FORMATS.has(fmt.value),
 );
+
+// TestDaF Hören 1/5 : réponses courtes à saisir directement dans la note
+const inlineTabelle = computed(() => {
+  const rows = cfg.value.tabelle?.rows;
+  if (!rows?.length || !props.questions.length) return false;
+  if (!props.questions.every((q) => q.question_type === "kurzantwort")) return false;
+  const gaps = new Set(
+    rows.flatMap((r: any) => [...String(r.right || "").matchAll(/_(\d+)_/g)].map((m) => m[1])),
+  );
+  return props.questions.every((q) => gaps.has(String(q.question_number)));
+});
 
 // TestDaF Hören 3 : résumé masqué jusqu'à la fin de l'écoute
 const summaryHidden = computed(

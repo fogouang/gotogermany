@@ -1,12 +1,22 @@
 <template>
   <div class="lg:h-full flex flex-col">
     <!-- Onglets mobile -->
-    <div class="lg:hidden sticky top-0 z-10 bg-canvas border-b border-line px-4 py-2">
+    <div
+      class="lg:hidden sticky top-0 z-10 bg-canvas border-b border-line px-4 py-2"
+    >
       <div class="grid grid-cols-2 gap-1 p-1 rounded-leaf bg-card-2">
-        <button type="button" :class="tabClass('task')" @click="mobileTab = 'task'">
+        <button
+          type="button"
+          :class="tabClass('task')"
+          @click="mobileTab = 'task'"
+        >
           {{ t("session.writing.tab_task") }}
         </button>
-        <button type="button" :class="tabClass('write')" @click="mobileTab = 'write'">
+        <button
+          type="button"
+          :class="tabClass('write')"
+          @click="mobileTab = 'write'"
+        >
           {{ t("session.writing.tab_write") }}
         </button>
       </div>
@@ -21,8 +31,12 @@
         ]"
       >
         <div class="p-5 sm:p-6 space-y-4">
-          <div class="rounded-leaf border border-primary/20 bg-primary/5 px-4 py-3">
-            <p class="text-sm font-medium text-ink whitespace-pre-line">{{ teil.instructions }}</p>
+          <div
+            class="rounded-leaf border border-primary/20 bg-primary/5 px-4 py-3"
+          >
+            <p class="text-sm font-medium text-ink whitespace-pre-line">
+              {{ teil.instructions }}
+            </p>
           </div>
 
           <SprachlicheMittelPanel :mittel-key="mittelKey" />
@@ -31,7 +45,9 @@
             <!-- ══ Choix entre 2 sujets (TELC / ÖSD B2 : themen) ══ -->
             <template v-if="q.content.themes">
               <div v-if="!choice[q.id]" class="space-y-3">
-                <p class="text-sm font-semibold text-ink">{{ t("session.writing.choose_theme") }}</p>
+                <p class="text-sm font-semibold text-ink">
+                  {{ t("session.writing.choose_theme") }}
+                </p>
                 <button
                   v-for="(theme, key) in q.content.themes"
                   :key="key"
@@ -40,9 +56,12 @@
                   @click="selectChoice(q, String(key))"
                 >
                   <p class="font-semibold text-ink mb-1">
-                    {{ t("session.writing.aufgabe", { n: key }) }} · {{ theme.titel }}
+                    {{ t("session.writing.aufgabe", { n: key }) }} ·
+                    {{ theme.titel }}
                   </p>
-                  <p class="text-xs text-muted line-clamp-2">{{ stimulusString(theme.stimulus) }}</p>
+                  <p class="text-xs text-muted line-clamp-2">
+                    {{ stimulusString(theme.stimulus) }}
+                  </p>
                 </button>
               </div>
 
@@ -56,7 +75,11 @@
                     type="button"
                     class="text-xs font-medium text-primary hover:underline disabled:text-faint disabled:no-underline disabled:cursor-not-allowed shrink-0"
                     :disabled="!!drafts[q.id]?.trim()"
-                    :title="drafts[q.id]?.trim() ? t('session.writing.change_locked') : ''"
+                    :title="
+                      drafts[q.id]?.trim()
+                        ? t('session.writing.change_locked')
+                        : ''
+                    "
                     @click="resetChoice(q)"
                   >
                     {{ t("session.writing.change_theme") }}
@@ -65,28 +88,44 @@
 
                 <!-- Support (annonce) -->
                 <div class="rounded-card border border-line bg-card-2 p-5">
-                  <p class="text-[15px] text-ink leading-relaxed whitespace-pre-line">
+                  <p
+                    class="text-[15px] text-ink leading-relaxed whitespace-pre-line"
+                  >
                     {{ stimulusString(activeTheme(q)?.stimulus) }}
                   </p>
                 </div>
 
                 <!-- Points à traiter -->
-                <div class="rounded-card border border-amber-500/30 bg-amber-500/5 p-5 space-y-3">
-                  <p class="text-sm font-semibold text-ink">{{ t("session.writing.leitpunkte") }}</p>
+                <div
+                  class="rounded-card border border-amber-500/30 bg-amber-500/5 p-5 space-y-3"
+                >
+                  <p class="text-sm font-semibold text-ink">
+                    {{ t("session.writing.leitpunkte") }}
+                  </p>
                   <ul class="space-y-1.5">
                     <li
                       v-for="(prompt, i) in activeTheme(q)?.prompts"
                       :key="i"
                       class="flex gap-2 text-sm text-ink"
                     >
-                      <i class="pi pi-circle-fill text-[5px] text-amber-600 mt-2 shrink-0"></i>
+                      <i
+                        class="pi pi-circle-fill text-[5px] text-amber-600 mt-2 shrink-0"
+                      ></i>
                       <span>{{ prompt }}</span>
                     </li>
                   </ul>
-                  <p v-if="isTelc" class="text-xs text-muted">{{ t("session.writing.telc_rule") }}</p>
-                  <p v-if="isTelc" class="text-xs text-muted">{{ t("session.writing.letter_form") }}</p>
-                  <p v-if="q.content.word_count_target" class="text-xs font-semibold text-amber-700">
-                    {{ t("schreiben.approx") }} {{ q.content.word_count_target }} {{ t("schreiben.words") }}
+                  <p v-if="isTelc" class="text-xs text-muted">
+                    {{ t("session.writing.telc_rule") }}
+                  </p>
+                  <p v-if="isTelc" class="text-xs text-muted">
+                    {{ t("session.writing.letter_form") }}
+                  </p>
+                  <p
+                    v-if="q.content.word_count_target"
+                    class="text-xs font-semibold text-amber-700"
+                  >
+                    {{ t("schreiben.approx") }}
+                    {{ q.content.word_count_target }} {{ t("schreiben.words") }}
                   </p>
                 </div>
               </template>
@@ -95,7 +134,9 @@
             <!-- ══ Choix entre 2 variantes d'opinion (ÖSD) ══ -->
             <template v-else-if="q.content.opinion_variants">
               <div v-if="!choice[q.id]" class="space-y-3">
-                <p class="text-sm font-semibold text-ink">{{ t("session.writing.choose_theme") }}</p>
+                <p class="text-sm font-semibold text-ink">
+                  {{ t("session.writing.choose_theme") }}
+                </p>
                 <button
                   v-for="(variant, key) in q.content.opinion_variants"
                   :key="key"
@@ -109,20 +150,31 @@
 
               <template v-else>
                 <div class="flex items-center justify-between gap-3">
-                  <p class="text-sm font-semibold text-ink">{{ activeVariant(q)?.thema }}</p>
+                  <p class="text-sm font-semibold text-ink">
+                    {{ activeVariant(q)?.thema }}
+                  </p>
                   <button
                     type="button"
                     class="text-xs font-medium text-primary hover:underline disabled:text-faint disabled:no-underline disabled:cursor-not-allowed shrink-0"
                     :disabled="!!drafts[q.id]?.trim()"
-                    :title="drafts[q.id]?.trim() ? t('session.writing.change_locked') : ''"
+                    :title="
+                      drafts[q.id]?.trim()
+                        ? t('session.writing.change_locked')
+                        : ''
+                    "
                     @click="resetChoice(q)"
                   >
                     {{ t("session.writing.change_theme") }}
                   </button>
                 </div>
 
-                <div v-if="activeVariant(q)?.aussagen?.length" class="space-y-2">
-                  <p class="text-xs font-semibold uppercase tracking-wide text-faint">
+                <div
+                  v-if="activeVariant(q)?.aussagen?.length"
+                  class="space-y-2"
+                >
+                  <p
+                    class="text-xs font-semibold uppercase tracking-wide text-faint"
+                  >
                     {{
                       activeVariant(q)?.type === "schlagzeilen"
                         ? t("session.writing.headlines")
@@ -134,10 +186,15 @@
                     :key="i"
                     :class="[
                       'rounded-leaf border border-line bg-card-2 p-3 text-sm text-ink',
-                      activeVariant(q)?.type === 'schlagzeilen' ? 'font-semibold' : 'italic',
+                      activeVariant(q)?.type === 'schlagzeilen'
+                        ? 'font-semibold'
+                        : 'italic',
                     ]"
                   >
-                    <template v-if="activeVariant(q)?.type === 'schlagzeilen'">{{ aussage }}</template>
+                    <template
+                      v-if="activeVariant(q)?.type === 'schlagzeilen'"
+                      >{{ aussage }}</template
+                    >
                     <template v-else>„{{ aussage }}“</template>
                   </div>
                 </div>
@@ -146,15 +203,27 @@
                   v-if="q.content.leitpunkte?.length"
                   class="rounded-card border border-amber-500/30 bg-amber-500/5 p-5 space-y-3"
                 >
-                  <p class="text-sm font-semibold text-ink">{{ t("session.writing.leitpunkte") }}</p>
+                  <p class="text-sm font-semibold text-ink">
+                    {{ t("session.writing.leitpunkte") }}
+                  </p>
                   <ul class="space-y-1.5">
-                    <li v-for="(punkt, i) in q.content.leitpunkte" :key="i" class="flex gap-2 text-sm text-ink">
-                      <i class="pi pi-circle-fill text-[5px] text-amber-600 mt-2 shrink-0"></i>
+                    <li
+                      v-for="(punkt, i) in q.content.leitpunkte"
+                      :key="i"
+                      class="flex gap-2 text-sm text-ink"
+                    >
+                      <i
+                        class="pi pi-circle-fill text-[5px] text-amber-600 mt-2 shrink-0"
+                      ></i>
                       <span>{{ punkt }}</span>
                     </li>
                   </ul>
-                  <p v-if="q.content.word_count_target" class="text-xs font-semibold text-amber-700">
-                    {{ t("schreiben.approx") }} {{ q.content.word_count_target }} {{ t("schreiben.words") }}
+                  <p
+                    v-if="q.content.word_count_target"
+                    class="text-xs font-semibold text-amber-700"
+                  >
+                    {{ t("schreiben.approx") }}
+                    {{ q.content.word_count_target }} {{ t("schreiben.words") }}
                   </p>
                 </div>
               </template>
@@ -162,69 +231,122 @@
 
             <!-- ══ Formats simples (Goethe, TELC message unique, ÖSD réclamation) ══ -->
             <template v-else>
+              <TestdafSchreibenStimulus :teil="teil" :question="q" />
               <!-- E-mail reçu (TELC) -->
               <div
-                v-if="q.content.stimulus_email?.sender || q.content.stimulus_email?.subject || q.content.stimulus_email?.body"
+                v-if="
+                  q.content.stimulus_email?.sender ||
+                  q.content.stimulus_email?.subject ||
+                  q.content.stimulus_email?.body
+                "
                 class="rounded-card border border-line overflow-hidden"
               >
-                <div class="bg-card-2 border-b border-line px-5 py-3 space-y-1 text-sm">
+                <div
+                  class="bg-card-2 border-b border-line px-5 py-3 space-y-1 text-sm"
+                >
                   <p v-if="q.content.stimulus_email.sender">
-                    <span class="font-semibold text-muted inline-block w-16">Von:</span>
-                    <span class="text-ink font-medium">{{ q.content.stimulus_email.sender }}</span>
+                    <span class="font-semibold text-muted inline-block w-16"
+                      >Von:</span
+                    >
+                    <span class="text-ink font-medium">{{
+                      q.content.stimulus_email.sender
+                    }}</span>
                   </p>
                   <p v-if="q.content.stimulus_email.subject">
-                    <span class="font-semibold text-muted inline-block w-16">Betreff:</span>
-                    <span class="text-ink">{{ q.content.stimulus_email.subject }}</span>
+                    <span class="font-semibold text-muted inline-block w-16"
+                      >Betreff:</span
+                    >
+                    <span class="text-ink">{{
+                      q.content.stimulus_email.subject
+                    }}</span>
                   </p>
                 </div>
-                <p class="px-5 py-4 text-[15px] text-ink whitespace-pre-line leading-relaxed">
+                <p
+                  class="px-5 py-4 text-[15px] text-ink whitespace-pre-line leading-relaxed"
+                >
                   {{ q.content.stimulus_email.body }}
                 </p>
               </div>
 
               <!-- Message de forum (Goethe) -->
-              <div v-else-if="q.content.stimulus" class="rounded-card border border-line bg-card-2 p-5">
+              <div
+                v-else-if="q.content.stimulus"
+                class="rounded-card border border-line bg-card-2 p-5"
+              >
                 <div class="flex items-center gap-2 mb-2">
                   <i class="pi pi-comment text-muted"></i>
                   <span class="text-sm font-semibold text-ink">
                     {{ stimulusAuthor(q) || t("schreiben.comment") }}
                   </span>
                 </div>
-                <p v-if="stimulusTitle(q)" class="text-xs font-semibold text-muted mb-2">{{ stimulusTitle(q) }}</p>
-                <p class="text-[15px] text-ink italic leading-relaxed">{{ stimulusString(q.content.stimulus) }}</p>
+                <p
+                  v-if="stimulusTitle(q)"
+                  class="text-xs font-semibold text-muted mb-2"
+                >
+                  {{ stimulusTitle(q) }}
+                </p>
+                <p class="text-[15px] text-ink italic leading-relaxed">
+                  {{ stimulusString(q.content.stimulus) }}
+                </p>
               </div>
 
               <!-- Destinataire -->
-              <div v-if="q.content.recipient" class="rounded-leaf border border-line bg-card-2 px-4 py-2 text-sm">
+              <div
+                v-if="q.content.recipient"
+                class="rounded-leaf border border-line bg-card-2 px-4 py-2 text-sm"
+              >
                 <span class="font-semibold text-muted">An:</span>
                 <span class="text-ink ml-2">{{ q.content.recipient }}</span>
               </div>
 
               <!-- Réclamation (ÖSD : promesses / réalité) -->
-              <div v-if="q.content.info_comparison" class="rounded-card border border-line overflow-hidden">
+              <div
+                v-if="q.content.info_comparison"
+                class="rounded-card border border-line overflow-hidden"
+              >
                 <div class="bg-card-2 border-b border-line px-5 py-3">
-                  <p class="text-sm font-semibold text-ink">{{ q.content.info_comparison.anbieter }}</p>
-                  <p class="text-xs text-muted mt-1">{{ q.content.info_comparison.situation }}</p>
+                  <p class="text-sm font-semibold text-ink">
+                    {{ q.content.info_comparison.anbieter }}
+                  </p>
+                  <p class="text-xs text-muted mt-1">
+                    {{ q.content.info_comparison.situation }}
+                  </p>
                 </div>
                 <div class="px-5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <p class="text-xs font-semibold uppercase tracking-wide text-emerald-600 mb-2">
+                    <p
+                      class="text-xs font-semibold uppercase tracking-wide text-emerald-600 mb-2"
+                    >
                       {{ t("session.writing.promised") }}
                     </p>
                     <ul class="space-y-1.5">
-                      <li v-for="(v, i) in q.content.info_comparison.versprechen" :key="i" class="flex gap-2 text-sm text-ink">
-                        <i class="pi pi-check text-[10px] text-emerald-600 mt-1.5 shrink-0"></i>
+                      <li
+                        v-for="(v, i) in q.content.info_comparison.versprechen"
+                        :key="i"
+                        class="flex gap-2 text-sm text-ink"
+                      >
+                        <i
+                          class="pi pi-check text-[10px] text-emerald-600 mt-1.5 shrink-0"
+                        ></i>
                         <span>{{ v }}</span>
                       </li>
                     </ul>
                   </div>
                   <div>
-                    <p class="text-xs font-semibold uppercase tracking-wide text-red-600 mb-2">
+                    <p
+                      class="text-xs font-semibold uppercase tracking-wide text-red-600 mb-2"
+                    >
                       {{ t("session.writing.reality") }}
                     </p>
                     <ul class="space-y-1.5">
-                      <li v-for="(p, i) in q.content.info_comparison.probleme" :key="i" class="flex gap-2 text-sm text-ink">
-                        <i class="pi pi-times text-[10px] text-red-500 mt-1.5 shrink-0"></i>
+                      <li
+                        v-for="(p, i) in q.content.info_comparison.probleme"
+                        :key="i"
+                        class="flex gap-2 text-sm text-ink"
+                      >
+                        <i
+                          class="pi pi-times text-[10px] text-red-500 mt-1.5 shrink-0"
+                        ></i>
                         <span>{{ p }}</span>
                       </li>
                     </ul>
@@ -234,29 +356,60 @@
                   v-if="q.content.info_comparison.kontakt"
                   class="px-5 py-3 bg-card-2 border-t border-line text-xs text-muted"
                 >
-                  {{ t("session.writing.contact") }} : {{ q.content.info_comparison.kontakt }}
+                  {{ t("session.writing.contact") }} :
+                  {{ q.content.info_comparison.kontakt }}
                 </p>
               </div>
 
               <!-- Thème / situation / points -->
               <div
-                v-if="q.content.topic || q.content.scenario || q.content.prompts?.length || q.content.word_count_target"
+                v-if="
+                  q.content.topic ||
+                  q.content.scenario ||
+                  q.content.prompts?.length ||
+                  q.content.word_count_target
+                "
                 class="rounded-card border border-amber-500/30 bg-amber-500/5 p-5 space-y-3"
               >
-                <p v-if="q.content.topic" class="text-base font-bold text-ink">{{ q.content.topic }}</p>
-                <p v-if="q.content.scenario" class="text-sm text-ink leading-relaxed">{{ q.content.scenario }}</p>
+                <p v-if="q.content.topic" class="text-base font-bold text-ink">
+                  {{ q.content.topic }}
+                </p>
+                <p
+                  v-if="q.content.scenario"
+                  class="text-sm text-ink leading-relaxed"
+                >
+                  {{ q.content.scenario }}
+                </p>
                 <template v-if="q.content.prompts?.length">
-                  <p class="text-sm font-semibold text-ink">{{ t("session.writing.leitpunkte") }}</p>
+                  <p class="text-sm font-semibold text-ink">
+                    {{ t("session.writing.leitpunkte") }}
+                  </p>
                   <ul class="space-y-1.5">
-                    <li v-for="(prompt, i) in q.content.prompts" :key="i" class="flex gap-2 text-sm text-ink">
-                      <i class="pi pi-circle-fill text-[5px] text-amber-600 mt-2 shrink-0"></i>
+                    <li
+                      v-for="(prompt, i) in q.content.prompts"
+                      :key="i"
+                      class="flex gap-2 text-sm text-ink"
+                    >
+                      <i
+                        class="pi pi-circle-fill text-[5px] text-amber-600 mt-2 shrink-0"
+                      ></i>
                       <span>{{ prompt }}</span>
                     </li>
                   </ul>
                 </template>
-                <p v-if="q.content.word_count_target" class="text-xs font-semibold text-amber-700">
-                  {{ t("schreiben.approx") }} {{ q.content.word_count_target }} {{ t("schreiben.words") }}
-                  <span v-if="isFormal(q)"> · {{ t("schreiben.formal_required") }}</span>
+                <p
+                  v-if="q.content.word_count_target"
+                  class="text-xs font-semibold text-amber-700"
+                >
+                  {{
+                    q.content.word_count_min
+                      ? t("session.schreiben.min")
+                      : t("session.schreiben.approx")
+                  }}
+                  {{ q.content.word_count_target }} {{ t("schreiben.words") }}
+                  <span v-if="isFormal(q)">
+                    · {{ t("schreiben.formal_required") }}</span
+                  >
                 </p>
               </div>
             </template>
@@ -292,12 +445,17 @@
               class="block w-full min-h-72 resize-y bg-card px-5 py-4 text-[15px] leading-8 text-ink outline-none placeholder:text-faint"
               @input="onInput(q, ($event.target as HTMLTextAreaElement).value)"
             />
-            <div v-else class="flex items-center gap-3 px-5 py-10 text-sm text-muted">
+            <div
+              v-else
+              class="flex items-center gap-3 px-5 py-10 text-sm text-muted"
+            >
               <i class="pi pi-lock text-faint"></i>
               <span>{{ t("session.writing.choose_first") }}</span>
             </div>
 
-            <div class="border-t border-line bg-card-2 px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div
+              class="border-t border-line bg-card-2 px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2"
+            >
               <!-- Compteur de mots -->
               <div class="flex items-center gap-2">
                 <span
@@ -306,26 +464,46 @@
                     reachedTarget(q) ? 'text-emerald-600' : 'text-ink',
                   ]"
                 >
-                  {{ t("session.writing.words", { n: wordCount(q) }, wordCount(q)) }}
+                  {{
+                    t(
+                      "session.writing.words",
+                      { n: wordCount(q) },
+                      wordCount(q),
+                    )
+                  }}
                 </span>
                 <template v-if="q.content.word_count_target">
-                  <div class="w-20 h-1.5 rounded-full bg-line/60 overflow-hidden">
+                  <div
+                    class="w-20 h-1.5 rounded-full bg-line/60 overflow-hidden"
+                  >
                     <div
-                      :class="['h-full rounded-full transition-all', reachedTarget(q) ? 'bg-emerald-500' : 'bg-primary']"
-                      :style="{ width: `${Math.min((wordCount(q) / q.content.word_count_target) * 100, 100)}%` }"
+                      :class="[
+                        'h-full rounded-full transition-all',
+                        reachedTarget(q) ? 'bg-emerald-500' : 'bg-primary',
+                      ]"
+                      :style="{
+                        width: `${Math.min((wordCount(q) / q.content.word_count_target) * 100, 100)}%`,
+                      }"
                     />
                   </div>
                   <span class="text-xs text-muted">
-                    {{ t("session.writing.target", { n: q.content.word_count_target }) }}
+                    {{
+                      t("session.writing.target", {
+                        n: q.content.word_count_target,
+                      })
+                    }}
                   </span>
                 </template>
               </div>
 
               <!-- État d'enregistrement -->
               <span class="text-xs text-faint">
-                <template v-if="pending[q.id]">{{ t("session.writing.saving") }}</template>
+                <template v-if="pending[q.id]">{{
+                  t("session.writing.saving")
+                }}</template>
                 <template v-else-if="drafts[q.id]">
-                  <i class="pi pi-check text-[10px] mr-1"></i>{{ t("session.writing.saved") }}
+                  <i class="pi pi-check text-[10px] mr-1"></i
+                  >{{ t("session.writing.saved") }}
                 </template>
               </span>
 
@@ -356,6 +534,7 @@
 
 <script setup lang="ts">
 import SprachlicheMittelPanel from "~/components/session/SprachlicheMittelPanel.vue";
+import TestdafSchreibenStimulus from "~/components/session/TestdafSchreibenStimulus.vue";
 import { resolveMittelKey } from "#shared/sprachlicheMittel";
 
 const props = defineProps<{
@@ -405,7 +584,10 @@ const mittelKey = computed(() =>
   }),
 );
 
-const isFormal = (q: any) => String(q.content.register || "").toLowerCase().startsWith("formell");
+const isFormal = (q: any) =>
+  String(q.content.register || "")
+    .toLowerCase()
+    .startsWith("formell");
 
 // ── Brouillons, choix du sujet, enregistrement ────────
 
@@ -429,7 +611,9 @@ const activeTheme = (q: any) => {
 
 const activeVariant = (q: any) => {
   const key = choice[q.id];
-  return key && q.content.opinion_variants ? q.content.opinion_variants[key] : null;
+  return key && q.content.opinion_variants
+    ? q.content.opinion_variants[key]
+    : null;
 };
 
 const isUnlocked = (q: any) => (choiceKind(q) ? !!choice[q.id] : true);
@@ -467,7 +651,10 @@ function onInput(q: any, value: string) {
   pending[q.id] = true;
   const existing = timers.get(q.id);
   if (existing) clearTimeout(existing);
-  timers.set(q.id, setTimeout(() => flush(q), SAVE_DELAY));
+  timers.set(
+    q.id,
+    setTimeout(() => flush(q), SAVE_DELAY),
+  );
 }
 
 function selectChoice(q: any, key: string) {
@@ -512,14 +699,21 @@ onBeforeUnmount(flushAll);
 
 // ── Message de forum : string ou {text, title, author} ─
 
-const parseStimulus = (raw: any): { text: string; title?: string; author?: string } => {
+const parseStimulus = (
+  raw: any,
+): { text: string; title?: string; author?: string } => {
   if (!raw) return { text: "" };
-  if (typeof raw === "object") return { text: raw.text || "", title: raw.title, author: raw.author };
+  if (typeof raw === "object")
+    return { text: raw.text || "", title: raw.title, author: raw.author };
   const trimmed = String(raw).trim();
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
       const parsed = JSON.parse(trimmed);
-      return { text: parsed.text || trimmed, title: parsed.title, author: parsed.author };
+      return {
+        text: parsed.text || trimmed,
+        title: parsed.title,
+        author: parsed.author,
+      };
     } catch {
       return { text: trimmed };
     }
@@ -528,7 +722,8 @@ const parseStimulus = (raw: any): { text: string; title?: string; author?: strin
 };
 
 const stimulusString = (raw: any) => parseStimulus(raw).text;
-const stimulusAuthor = (q: any) => parseStimulus(q.content.stimulus).author || q.content.stimulus_author || "";
+const stimulusAuthor = (q: any) =>
+  parseStimulus(q.content.stimulus).author || q.content.stimulus_author || "";
 const stimulusTitle = (q: any) => parseStimulus(q.content.stimulus).title || "";
 
 // ── PDF de la copie ───────────────────────────────────
@@ -554,7 +749,11 @@ function taskOf(q: any) {
     "";
 
   const points: string[] =
-    theme?.prompts || (variant ? q.content.leitpunkte : null) || q.content.prompts || q.content.leitpunkte || [];
+    theme?.prompts ||
+    (variant ? q.content.leitpunkte : null) ||
+    q.content.prompts ||
+    q.content.leitpunkte ||
+    [];
 
   return { title, context, points };
 }
@@ -563,7 +762,11 @@ async function downloadPDF(q: any) {
   downloading.value = true;
   try {
     const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const doc = new jsPDF({
+      orientation: "portrait",
+      unit: "mm",
+      format: "a4",
+    });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
     const margin = 20;
@@ -589,7 +792,11 @@ async function downloadPDF(q: any) {
     doc.setFontSize(9);
     doc.text(props.examName || "", margin, 19);
     doc.text(
-      new Date().toLocaleDateString(locale.value, { day: "2-digit", month: "long", year: "numeric" }),
+      new Date().toLocaleDateString(locale.value, {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      }),
       pageW - margin,
       19,
       { align: "right" },
@@ -701,7 +908,9 @@ async function downloadPDF(q: any) {
       doc.setFontSize(7.5);
       doc.setTextColor(148, 163, 184);
       doc.text(`${BRAND.name} · ${BRAND.site}`, margin, pageH - 8);
-      doc.text(`Seite ${i} / ${pages}`, pageW - margin, pageH - 8, { align: "right" });
+      doc.text(`Seite ${i} / ${pages}`, pageW - margin, pageH - 8, {
+        align: "right",
+      });
     }
 
     doc.save(`schreiben_teil${props.teil.teil_number}_${Date.now()}.pdf`);

@@ -44,6 +44,7 @@ const {
   micSilent,
   start,
   finishSpeakingEarly,
+  skipReading,
   abandon,
 } = useTestDafSprechen(subjectId);
 
@@ -62,6 +63,8 @@ const errorText = computed(() => {
 
 const phaseLabel = computed(() => {
   switch (phase.value) {
+    case "read":
+      return t("testdaf_sprechen.phase_read");
     case "grafik":
       return t("testdaf_sprechen.phase_grafik");
     case "listen":
@@ -260,7 +263,9 @@ useHead({ title: t("testdaf_sprechen.page_title") });
 
         <!-- Texte (masqué après le temps de lecture si prévu) -->
         <div
-          v-if="currentTask.stimulus_text"
+          v-if="
+            currentTask.stimulus_text && !(phase === 'read' && !textVisible)
+          "
           class="overflow-hidden rounded-card border border-line bg-card-2"
         >
           <div class="border-b border-line px-4 py-2">
@@ -408,6 +413,20 @@ useHead({ title: t("testdaf_sprechen.page_title") });
             :style="{ width: `${progressPercent}%` }"
           />
         </div>
+
+        <template v-if="phase === 'read'">
+          <p class="text-xs leading-relaxed text-muted">
+            {{ t("testdaf_sprechen.read_hint") }}
+          </p>
+          <Button
+            class="w-full"
+            :label="t('testdaf_sprechen.read_skip')"
+            icon="pi pi-forward"
+            severity="secondary"
+            outlined
+            @click="skipReading"
+          />
+        </template>
 
         <p v-if="phase === 'prep'" class="text-xs leading-relaxed text-muted">
           {{ t("testdaf_sprechen.prep_hint") }}
