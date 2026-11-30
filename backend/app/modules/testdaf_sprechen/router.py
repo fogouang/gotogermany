@@ -94,8 +94,7 @@ async def start_testdaf_session(
         raise HTTPException(status_code=502, detail=f"Génération audio impossible : {exc}")
 
     total_seconds = sum(
-        t.prep_seconds + t.speak_seconds + (t.listen_seconds or 0) + (t.grafik_seconds or 0)
-        for t in tasks
+        (p.seconds or 0) + (p.duration_seconds or 0) for t in tasks for p in t.phases
     )
     return StartTestDafSessionResponse(
         session_id=session.session_id,

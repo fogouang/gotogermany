@@ -2,9 +2,11 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { TestDafPhaseOut } from './TestDafPhaseOut';
 export type TestDafTaskOut = {
     teil_number: number;
     name: string;
+    title?: (string | null);
     situation?: (string | null);
     instructions?: (string | null);
     prep_seconds: number;
@@ -13,12 +15,10 @@ export type TestDafTaskOut = {
     stimulus_text?: (string | null);
     stimulus_hidden_after_seconds?: (number | null);
     grafik?: (Record<string, any> | null);
-    grafik_seconds?: (number | null);
     gliederung?: (Array<string> | null);
     gliederung_title?: (string | null);
-    listen_seconds?: (number | null);
-    statement_audio_urls?: Array<string>;
-    question_audio_url?: (string | null);
+    context_image?: (string | null);
+    phases?: Array<TestDafPhaseOut>;
     interlocutor?: (string | null);
 };
 

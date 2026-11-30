@@ -4,6 +4,6 @@
 /* eslint-disable */
 export type BlockAdvanceRequest = {
     block_index: number;
-    minutes: number;
+    minutes?: (number | null);
 };
 

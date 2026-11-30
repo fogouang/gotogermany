@@ -225,6 +225,7 @@ export type { TeilGradingOut } from './models/TeilGradingOut';
 export type { TeilResponse } from './models/TeilResponse';
 export type { TeilResultResponse } from './models/TeilResultResponse';
 export type { TeilUpdateRequest } from './models/TeilUpdateRequest';
+export type { TestDafPhaseOut } from './models/TestDafPhaseOut';
 export type { TestDafTaskOut } from './models/TestDafTaskOut';
 export type { ThemeSchema } from './models/ThemeSchema';
 export type { TrainingSessionCreateRequest } from './models/TrainingSessionCreateRequest';

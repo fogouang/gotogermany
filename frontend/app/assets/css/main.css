@@ -93,6 +93,19 @@
   --shadow-brand: var(--shadow-brand-value);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
+    /* TestDaF digital : couleurs de l'interface officielle (fixes, mode clair) */
+  --color-td-blue: #006196;
+  --color-td-blue-dark: #004b75;
+  --color-td-band: #e4eef6;
+  --color-td-red: #e2001a;
+  --color-td-red-dark: #b80016;
+  --color-td-tile: #c8d3df;
+  --color-td-tile-border: #1e4f7a;
+  --color-td-orange: #e08a2c;
+  --color-td-text: #222222;
+  --color-td-mark: #f8c98a;
+  --font-testdaf: Arial, Helvetica, sans-serif;
+  
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-heading:

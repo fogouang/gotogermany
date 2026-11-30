@@ -44,6 +44,8 @@ class AnswerDetailResponse(BaseSchema):
     # Production écrite uniquement : consigne et points à traiter, comme dans le PDF Schreiben
     instruction: str | None = None
     prompts: list[str] = []
+    # Contenu de la question (options, item...) : réponses affichées en clair au résultat
+    content: dict[str, Any] | None = None
 
 
 class SessionStartResponse(BaseSchema):
@@ -61,13 +63,16 @@ class SessionStartResponse(BaseSchema):
 
 class BlockAdvanceRequest(BaseSchema):
     block_index: int
-    minutes: int
+    # Ignoré pour TestDaF : la durée de l'Aufgabe est calculée par le serveur
+    minutes: int | None = None
 
 
 class BlockStateResponse(BaseSchema):
     current_block: int
     block_deadline: datetime | None
     server_now: datetime  # pour corriger l'écart d'horloge du navigateur
+    # TestDaF : durée totale de l'Aufgabe en cours (temps écoulé = block_seconds - restant)
+    block_seconds: int | None = None
 
 
 class SessionListResponse(BaseSchema):
@@ -94,6 +99,10 @@ class TeilResultResponse(BaseSchema):
     max_score: int
     score_obtained: float
     answers: list[AnswerDetailResponse] = []
+    # Hören : transcription, retirée du sujet pendant l'examen, visible seulement au résultat
+    transcription: str | None = None
+    # Config de l'Aufgabe (nom, textes, phases audio, vocabulaire), envoyée après l'épreuve seulement
+    config: dict[str, Any] | None = None
 
 
 class ModuleResultResponse(BaseSchema):

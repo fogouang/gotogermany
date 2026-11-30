@@ -125,7 +125,12 @@ async def load_subject_data(
             scoring_criteria = (question.correct_answer or {}).get("scoring_criteria")
             if scoring_criteria:
                 teil_dict["scoring_criteria"] = scoring_criteria
-
+                
+        # TestDaF : phases (fichiers et durées mis à jour à l'import), photo et
+        # titre vivent dans teil.config ; ils priment sur le contenu brut
+        for key in ("phases", "context_image", "title"):
+            if (teil.config or {}).get(key):
+                teil_dict[key] = teil.config[key]
         teile_raw.append(teil_dict)
 
     subject_raw: dict[str, Any] = {

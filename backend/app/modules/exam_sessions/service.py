@@ -16,9 +16,10 @@ de verdict : on indique à la place ce qu'il reste à obtenir ailleurs. L'oral
 (>= 45/75) est validé à part, dans la session Sprechen.
 """
 import logging
+import math
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import select
@@ -61,6 +62,23 @@ EXTRA_AUTO_TYPES = {
     "textabschnitte_ordnen", "zuordnung", "fehler_in_zusammenfassung",
     "woerter_im_transkript", "kurzantwort",
 }
+
+# Jamais envoyé pendant l'examen :
+#  - transcription : donne les réponses du Hören (tous examens)
+#  - audio_prompt : texte que l'élève doit comprendre à l'oreille (TestDaF Sprechen 4 et 6)
+# La transcription reste disponible sur la page de résultat (TeilResultResponse.transcription).
+EXAM_HIDDEN_KEYS = {"transcription", "audio_prompt", "wortschatz", "modellantwort"}
+
+def _hide_during_exam(value):
+    """Copie sans les clés réservées au résultat, à toute profondeur (config, audios, content)."""
+    if isinstance(value, dict):
+        return {k: _hide_during_exam(v) for k, v in value.items() if k not in EXAM_HIDDEN_KEYS}
+    if isinstance(value, list):
+        return [_hide_during_exam(v) for v in value]
+    return value
+
+# submit_answer : blocs TestDaF pas encore chargés (chargés une seule fois en envoi groupé)
+_NOT_LOADED = object()
 
 # telc B1/B2 : partie écrite validée à 60 % du total (135/225), oral à 45/75
 TELC_WRITTEN_PASS_PCT = 60
@@ -168,55 +186,126 @@ class ExamSessionService:
     # ── Blocs chronométrés ───────────────────────────────
 
     MAX_BLOCK_MINUTES = 180
+    # TestDaF : marge réseau pour la dernière sauvegarde d'une Aufgabe
+    BLOCK_GRACE_SECONDS = 5
 
     @staticmethod
-    def _block_state(session) -> BlockStateResponse:
+    def _block_state(session, block_seconds: int | None = None) -> BlockStateResponse:
         return BlockStateResponse(
             current_block=session.current_block or 0,
             block_deadline=session.block_deadline,
             server_now=datetime.now(timezone.utc),
+            block_seconds=block_seconds,
         )
+
+    @staticmethod
+    def _teil_seconds(teil: Teil) -> int:
+        """Durée d'une Aufgabe TestDaF, calculée par le serveur : somme des phases
+        (durées fixes + durée réelle des audios mesurée à l'import), sinon time_minutes."""
+        phases = [p for p in ((teil.config or {}).get("phases") or []) if isinstance(p, dict)]
+        if phases:
+            total = 0.0
+            complete = True
+            for p in phases:
+                value = p.get("seconds") if p.get("seconds") is not None else p.get("duration_seconds")
+                if value is None:
+                    complete = False  # audio pas encore importé : durée inconnue
+                    break
+                total += float(value)
+            if complete and total > 0:
+                return math.ceil(total)
+        return int(teil.time_minutes or 0) * 60
+
+    async def _testdaf_blocks(self, session: ExamSession) -> list[Teil] | None:
+        """TestDaF : une Aufgabe = un bloc, dans l'ordre des modules passés.
+        Sprechen a son propre module (enregistrement), il n'en fait pas partie.
+        None pour les autres examens : leurs blocs à la minute restent inchangés."""
+        exam = await self.exam_repo.get_by_id(session.exam_id)
+        if not exam or exam.provider != "TestDaF":
+            return None
+        subject = await self._load_subject_full(session.subject_id)
+        modules = sorted(
+            (
+                m for m in self._scoped_modules(subject, session.module_slugs)
+                if m.slug not in ORAL_SLUGS
+            ),
+            key=lambda m: m.display_order,
+        )
+        return [t for m in modules for t in sorted(m.teile, key=lambda t: t.teil_number)]
+
+    def _current_block_seconds(self, session: ExamSession, blocks: list[Teil] | None) -> int | None:
+        current = session.current_block or 0
+        if blocks is None or session.block_deadline is None or current >= len(blocks):
+            return None
+        return self._teil_seconds(blocks[current])
 
     async def get_block_state(self, session_id: UUID, user_id: UUID) -> BlockStateResponse:
         session = await self._get_session_or_403(session_id, user_id)
-        return self._block_state(session)
+        blocks = await self._testdaf_blocks(session)
+        return self._block_state(session, self._current_block_seconds(session, blocks))
 
     async def advance_block(
         self, session_id: UUID, user_id: UUID, data: BlockAdvanceRequest
     ) -> BlockStateResponse:
         """Démarre un bloc. Jamais de retour en arrière, jamais de saut, et un bloc
-        déjà démarré garde son heure de fin (un rechargement ne relance pas le chrono)."""
-        from datetime import timedelta
-
+        déjà démarré garde son heure de fin (un rechargement ne relance pas le chrono).
+        TestDaF : la durée vient du sujet, jamais du navigateur."""
         session = await self._get_session_or_403(session_id, user_id)
         if session.status != "IN_PROGRESS":
             raise BadRequestException(detail="Cette session est déjà soumise.")
 
+        blocks = await self._testdaf_blocks(session)
         current = session.current_block or 0
         idx = data.block_index
 
         if idx < current:
             raise BadRequestException(detail="Ce bloc est déjà terminé.")
         if idx == current and session.block_deadline is not None:
-            return self._block_state(session)
+            return self._block_state(session, self._current_block_seconds(session, blocks))
         if idx > current + 1 or (idx == current + 1 and session.block_deadline is None):
             raise BadRequestException(detail="Bloc invalide.")
 
-        minutes = max(1, min(int(data.minutes), self.MAX_BLOCK_MINUTES))
+        if blocks is not None:
+            if idx >= len(blocks):
+                raise BadRequestException(detail="Bloc invalide.")
+            seconds = self._teil_seconds(blocks[idx])
+            if seconds <= 0:
+                raise BadRequestException(detail="Durée de l'Aufgabe introuvable dans le sujet.")
+        else:
+            if not data.minutes:
+                raise BadRequestException(detail="Durée du bloc manquante.")
+            seconds = max(1, min(int(data.minutes), self.MAX_BLOCK_MINUTES)) * 60
+
         updated = await self.repo.update(
             session.id,
             current_block=idx,
-            block_deadline=datetime.now(timezone.utc) + timedelta(minutes=minutes),
+            block_deadline=datetime.now(timezone.utc) + timedelta(seconds=seconds),
         )
-        return self._block_state(updated)
+        return self._block_state(updated, seconds if blocks is not None else None)
 
-    # ── Réponses ─────────────────────────────────────────
+    def _check_testdaf_block(
+        self, session: ExamSession, question: Question, blocks: list[Teil]
+    ) -> None:
+        """TestDaF : on ne répond qu'à l'Aufgabe en cours, et pas après son temps
+        (marge réseau comprise). Jamais de retour sur une Aufgabe terminée."""
+        idx = next((i for i, t in enumerate(blocks) if t.id == question.teil_id), None)
+        if idx is None:
+            return  # hors des Aufgaben chronométrées (ex. Sprechen) : règle habituelle
+        if idx != (session.current_block or 0) or session.block_deadline is None:
+            raise BadRequestException(detail="Cette Aufgabe n'est pas en cours.")
+        limit = session.block_deadline + timedelta(seconds=self.BLOCK_GRACE_SECONDS)
+        if datetime.now(timezone.utc) > limit:
+            raise BadRequestException(detail="Le temps de cette Aufgabe est écoulé.")
+        
+        
+        # ── Réponses ─────────────────────────────────────────
 
     async def submit_answer(
         self,
         session_id: UUID,
         user_id: UUID,
         data: AnswerSubmitRequest,
+        blocks=_NOT_LOADED,
     ) -> AnswerSubmitResponse:
         session = await self._get_session_or_403(session_id, user_id)
 
@@ -224,6 +313,11 @@ class ExamSessionService:
             raise BadRequestException(detail="Cette session est déjà soumise.")
 
         question = await self._get_question(data.question_id)
+
+        if blocks is _NOT_LOADED:
+            blocks = await self._testdaf_blocks(session)
+        if blocks is not None:
+            self._check_testdaf_block(session, question, blocks)
 
         answer = await self.answer_repo.upsert(
             session_id=session_id,
@@ -257,8 +351,11 @@ class ExamSessionService:
         user_id: UUID,
         data: BulkAnswerSubmitRequest,
     ) -> list[AnswerSubmitResponse]:
+        # Blocs TestDaF chargés une seule fois pour tout l'envoi
+        session = await self._get_session_or_403(session_id, user_id)
+        blocks = await self._testdaf_blocks(session)
         return [
-            await self.submit_answer(session_id, user_id, answer)
+            await self.submit_answer(session_id, user_id, answer, blocks=blocks)
             for answer in data.answers
         ]
 
@@ -679,7 +776,7 @@ class ExamSessionService:
                         "id": str(q.id),
                         "question_number": q.question_number,
                         "question_type": q.question_type,
-                        "content": q.content,
+                        "content": _hide_during_exam(q.content),
                         "points": q.points,
                         "audio_file": q.audio_file,
                     }
@@ -692,7 +789,7 @@ class ExamSessionService:
                     "instructions": teil.instructions,
                     "max_score": teil.max_score,
                     "time_minutes": teil.time_minutes,
-                    "config": teil.config,
+                    "config": _hide_during_exam(teil.config) if teil.config else None,
                     "questions": questions_data,
                 })
             modules.append({
@@ -778,6 +875,27 @@ class ExamSessionService:
     # ── Helpers privés : notation ────────────────────────
 
     @staticmethod
+    def _transition_hits(teil: Teil, answer_map: dict) -> int:
+        """Lesen 2 : enchaînements justes entre deux textes voisins (B puis E...),
+        où qu'ils soient placés. 4 enchaînements pour 5 textes = 4 items."""
+        slots = sorted(
+            teil.questions,
+            key=lambda q: (q.content or {}).get("position") or q.question_number,
+        )
+        correct = [_norm((q.correct_answer or {}).get("answer", "")) for q in slots]
+        given = []
+        for q in slots:
+            a = answer_map.get(q.id)
+            given.append(_norm((a.user_answer or {}).get("answer", "")) if a else "")
+        good_pairs = {(correct[i], correct[i + 1]) for i in range(len(correct) - 1)}
+        return sum(
+            1
+            for i in range(len(given) - 1)
+            if given[i] and given[i + 1] and (given[i], given[i + 1]) in good_pairs
+        )
+        
+        
+    @staticmethod
     def _teil_points(teil: Teil, answer_map: dict) -> tuple[float, float, bool]:
         """Points obtenus, points max et état 'en attente' d'un Teil.
 
@@ -785,6 +903,19 @@ class ExamSessionService:
         quel que soit le nombre de questions ou les points stockés par question.
         Ex. TELC Lesen T3 : 10 questions -> 25 pts, soit 2,5 pts par question.
         """
+        
+        # TestDaF Lesen 2 : 5 positions pour 4 points (comme l'officiel)
+        rule = (teil.config or {}).get("scoring_rule")
+        if rule in ("positions_capped", "transitions") and teil.max_score:
+            if rule == "transitions":
+                hits = ExamSessionService._transition_hits(teil, answer_map)
+            else:
+                hits = sum(
+                    1 for q in teil.questions
+                    if (a := answer_map.get(q.id)) is not None and a.is_correct
+                )
+            return float(min(hits, teil.max_score)), float(teil.max_score), False
+        
         raw = 0.0
         raw_max = 0.0
         pending = False
@@ -936,6 +1067,26 @@ class ExamSessionService:
             [p for p in prompts if isinstance(p, str)],
         )
 
+    @staticmethod
+    def _teil_transcription(teil: Teil) -> str | None:
+        """Transcription du Hören pour la page de résultat (retirée pendant l'examen) :
+        celle du Teil, sinon celles de ses audios, sinon celles de ses questions."""
+        config = teil.config or {}
+        if config.get("transcription"):
+            return config["transcription"]
+        parts: list[str] = []
+        seen: set[str] = set()
+        sources = [b for b in (config.get("audios") or []) if isinstance(b, dict)]
+        if not sources:
+            sources = [q.content or {} for q in sorted(teil.questions, key=lambda x: x.question_number)]
+        for block in sources:
+            text = block.get("transcription")
+            if text and text not in seen:
+                seen.add(text)
+                parts.append(text)
+        return "\n\n".join(parts) or None
+    
+    
     async def _build_result_response(
         self,
         session: ExamSession,
@@ -985,6 +1136,7 @@ class ExamSessionService:
                             question_id=question.id,
                             question_number=question.question_number,
                             question_type=question.question_type,
+                            content=question.content,
                             user_answer=answer.user_answer,
                             correct_answer=question.correct_answer,
                             is_correct=answer.is_correct,
@@ -993,7 +1145,10 @@ class ExamSessionService:
                             feedback=answer.feedback,
                             corrected_at=answer.corrected_at,
                         ))
-                    elif include_empty_free_text and question.question_type == "free_text":
+                    # TestDaF : toutes les questions, même sans réponse (« Ihre Antwort : - »)
+                    # Vue staff : production écrite vide, pour que l'enseignant puisse la noter
+                    elif is_tdn or (include_empty_free_text and question.question_type == "free_text"):
+                        auto = _is_auto(question)
                         instruction, prompts = self._free_text_instruction(question, teil)
                         answer_details.append(AnswerDetailResponse(
                             instruction=instruction,
@@ -1001,10 +1156,11 @@ class ExamSessionService:
                             question_id=question.id,
                             question_number=question.question_number,
                             question_type=question.question_type,
+                            content=question.content,
                             user_answer={},
                             correct_answer=question.correct_answer,
-                            is_correct=None,
-                            score_obtained=None,
+                            is_correct=False if auto else None,
+                            score_obtained=0.0 if auto else None,
                             points_possible=question.points,
                             feedback=None,
                             corrected_at=None,
@@ -1020,6 +1176,7 @@ class ExamSessionService:
                     max_score=teil.max_score,
                     score_obtained=round(t_points, 2),
                     answers=answer_details,
+                    transcription=self._teil_transcription(teil),
                 ))
                 module_points += t_points
                 module_total += t_total

@@ -89,7 +89,7 @@ export default defineNuxtConfig({
       { code: "fr", language: "fr", name: "Français", file: "fr.json" },
       { code: "de", language: "de", name: "Deutsch", file: "de.json" },
     ],
-    defaultLocale: "en",
+    defaultLocale: "de",
     langDir: "locales/",
     strategy: "prefix_except_default",
     compilation: {

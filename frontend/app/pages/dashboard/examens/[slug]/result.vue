@@ -24,6 +24,14 @@
       />
     </div>
 
+    <!-- TestDaF digital : notes sur 20 et niveaux TDN, détail par Aufgabe -->
+    <TdResult
+      v-else-if="isTestDaf"
+      :result="result"
+      :correction="correctionStore.current"
+      :slug="slug"
+    />
+
     <template v-else>
       <!-- ── En-tête du résultat ── -->
       <section
@@ -352,7 +360,7 @@
                       >
                         {{ answer.feedback }}
                       </p>
-                                            <!-- Explication de la bonne réponse (en allemand) -->
+                      <!-- Explication de la bonne réponse (en allemand) -->
                       <template v-if="explanationOf(teil, answer)">
                         <button
                           type="button"
@@ -644,6 +652,7 @@
 <script setup lang="ts">
 import type { ModuleResultResponse, SessionResultResponse } from "#shared/api";
 import { useCorrectionStore } from "~/stores/correction";
+import TdResult from "~/components/testdaf/TdResult.vue";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -656,6 +665,8 @@ const { t } = useI18n();
 const localePath = useLocalePath();
 
 const slug = route.params.slug as string;
+const isTestDaf = slug.toLowerCase().includes("testdaf");
+
 const loading = ref(true);
 const result = ref<SessionResultResponse | null>(null);
 const expandedModules = ref<Set<string>>(new Set());

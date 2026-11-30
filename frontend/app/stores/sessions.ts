@@ -275,17 +275,19 @@ export const useSessionStore = defineStore("session", {
       }
     },
 
-    async saveBulkAnswers() {
+     // onlyIds : TestDaF, seules les réponses de l'Aufgabe en cours sont acceptées par le serveur
+    async saveBulkAnswers(onlyIds?: string[]) {
       this._ensureApiConfig();
       if (!this.sessionId)
         return { success: false, error: "No active session" };
 
-      const answersArray: AnswerSubmitRequest[] = Object.values(
-        this.answers,
-      ).map((a) => ({
-        question_id: a.question_id,
-        user_answer: a.user_answer,
-      }));
+      const keep = onlyIds ? new Set(onlyIds) : null;
+      const answersArray: AnswerSubmitRequest[] = Object.values(this.answers)
+        .filter((a) => !keep || keep.has(a.question_id))
+        .map((a) => ({
+          question_id: a.question_id,
+          user_answer: a.user_answer,
+        }));
 
       if (answersArray.length === 0) return { success: true };
 
@@ -300,6 +302,7 @@ export const useSessionStore = defineStore("session", {
       }
     },
 
+
     // ── Blocs chronométrés (état tenu par le serveur) ──
     async fetchBlockState() {
       this._ensureApiConfig();
@@ -313,13 +316,14 @@ export const useSessionStore = defineStore("session", {
       }
     },
 
-    async advanceBlock(blockIndex: number, minutes: number) {
+    // minutes : ignoré pour TestDaF (durée calculée par le serveur)
+    async advanceBlock(blockIndex: number, minutes?: number) {
       this._ensureApiConfig();
       if (!this.sessionId) return null;
       try {
         return await SessionsService.advanceBlockApiV1SessionsSessionIdBlockPost(
           this.sessionId,
-          { block_index: blockIndex, minutes },
+          { block_index: blockIndex, ...(minutes ? { minutes } : {}) },
         );
       } catch {
         return null;
@@ -389,7 +393,7 @@ export const useSessionStore = defineStore("session", {
       this.deadline = Date.now() + remaining * 1000;
     },
 
-    async submitSession() {
+     async submitSession(onlyIds?: string[]) {
       this._ensureApiConfig();
       if (!this.sessionId)
         return { success: false, error: "No active session" };
@@ -398,7 +402,7 @@ export const useSessionStore = defineStore("session", {
       this.error = null;
 
       try {
-        await this.saveBulkAnswers();
+        await this.saveBulkAnswers(onlyIds);
 
         const result =
           await SessionsService.submitSessionApiV1SessionsSessionIdSubmitPost(

@@ -37,6 +37,14 @@
       </div>
     </div>
 
+    <!-- TestDaF digital : lecteur fidèle à l'examen officiel -->
+    <TestdafPlayer
+      v-else-if="isTestDaf"
+      :oral-link="sprechenLink"
+      :submitting="sessionStore.isSubmitting || correctionStore.loading"
+      @submit="(p) => submit(p.auto, p.questionIds)"
+    />
+
     <!-- Avant l'épreuve -->
     <SessionIntro
       v-else-if="phase === 'intro'"
@@ -260,6 +268,7 @@ import SessionFooter from "~/components/session/SessionFooter.vue";
 import SessionIntro from "~/components/session/SessionIntro.vue";
 import SessionAnswerSheet from "~/components/session/SessionAnswerSheet.vue";
 import { useCorrectionStore } from "~/stores/correction";
+import TestdafPlayer from "~/components/testdaf/TestdafPlayer.vue";
 
 definePageMeta({ layout: false });
 
@@ -283,6 +292,9 @@ const isSchreibenSlug = (slug?: string) =>
   slugOf(slug).includes("schreib") || slugOf(slug).includes("schriftlich");
 const isHorenSlug = (slug?: string) =>
   ["hor", "hoer", "hör"].some((p) => slugOf(slug).includes(p));
+
+  // TestDaF : lecteur dédié (une Aufgabe = un bloc chronométré par le serveur)
+const isTestDaf = computed(() => slugOf(route.params.slug as string).includes("testdaf"));
 
 // ── État ──────────────────────────────────────────────
 
@@ -474,7 +486,9 @@ const sprechenLink = computed(() => {
   // TestDaF : page dédiée (lecture, préparation, enregistrement)
   const isTestDaf = slugOf(route.params.slug as string).includes("testdaf");
   return localePath(
-    isTestDaf ? `/dashboard/sprechen/testdaf/${id}` : `/dashboard/sprechen/${id}`,
+    isTestDaf
+      ? `/dashboard/sprechen/testdaf/${id}`
+      : `/dashboard/sprechen/${id}`,
   );
 });
 
@@ -733,11 +747,11 @@ const hasSchreibenModule = computed(() =>
   sessionStore.modules.some((m: any) => isSchreibenSlug(m.slug)),
 );
 
-async function submit(auto: boolean) {
+async function submit(auto: boolean, questionIds?: string[]) {
   finishDialogVisible.value = false;
   stopTimer();
 
-  const result = await sessionStore.submitSession();
+  const result = await sessionStore.submitSession(questionIds);
   if (!result.success) {
     notify.error(
       t("toast.error_title"),
@@ -863,7 +877,8 @@ async function loadSession() {
   restoredCount.value = Object.keys(sessionStore.answers).length;
 
   // Session déjà commencée : on reprend au bon bloc, sans repasser par l'intro
-  await resumeFromServer();
+  // TestDaF : la reprise est gérée par le lecteur dédié
+  if (!isTestDaf.value) await resumeFromServer();
   initialized.value = true;
 }
 

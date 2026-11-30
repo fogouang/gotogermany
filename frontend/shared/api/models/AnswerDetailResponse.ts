@@ -15,5 +15,6 @@ export type AnswerDetailResponse = {
     corrected_at: (string | null);
     instruction?: (string | null);
     prompts?: Array<string>;
+    content?: (Record<string, any> | null);
 };
 

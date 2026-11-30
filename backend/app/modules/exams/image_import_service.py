@@ -62,8 +62,11 @@ class TeilImageImportService:
         save_dir = STORAGE_ROOT / "exams" / str(exam_id) / "subjects" / str(subject.id)
         save_dir.mkdir(parents=True, exist_ok=True)
 
+        # TestDaF : photo de contexte nommée comme dans le sujet (context_image)
+        context_teile = await self._context_image_map(subject.id)
+
         for file in files:
-            filename = file.filename or ""
+            filename = Path(file.filename or "").name
 
             parts = filename.rsplit('.', 2)
             if len(parts) == 3:
@@ -71,6 +74,23 @@ class TeilImageImportService:
                 if ext1 in IMAGE_EXTENSIONS and ext2 in IMAGE_EXTENSIONS:
                     filename = f"{parts[0]}.{ext1}"
 
+            # 1. Nom identique au context_image d'une Aufgabe (ex. testdaf_duo_mt_hoeren_aufgabe1.jpg)
+            ctx_teil = context_teile.get(filename.lower())
+            if ctx_teil and (not forced_teil or ctx_teil.id == forced_teil.id):
+                ext = filename.rsplit(".", 1)[-1].lower()
+                if ext not in IMAGE_EXTENSIONS:
+                    results["not_found"].append(f"{filename} — extension non supportée ({ext})")
+                    continue
+                self._save(file, save_dir / filename)
+                relative_path = f"exams/{exam_id}/subjects/{subject.id}/{filename}"
+                config = dict(ctx_teil.config or {})
+                config["context_image"] = relative_path
+                ctx_teil.config = config
+                flag_modified(ctx_teil, "config")
+                results["updated"] += 1
+                continue
+
+            # 2. Convention habituelle : module_teilN_cle.ext
             match = PATTERN.match(filename)
             if not match:
                 results["not_found"].append(f"{filename} — nom invalide")
@@ -96,10 +116,7 @@ class TeilImageImportService:
                     continue
 
             dest_filename = f"{module_slug}_teil{teil_number}_{key}.{ext}"
-            dest_path = save_dir / dest_filename
-            file.file.seek(0)
-            with open(dest_path, "wb") as f:
-                shutil.copyfileobj(file.file, f)
+            self._save(file, save_dir / dest_filename)
 
             relative_path = f"exams/{exam_id}/subjects/{subject.id}/{dest_filename}"
 
@@ -117,6 +134,12 @@ class TeilImageImportService:
         )
         return results
 
+    @staticmethod
+    def _save(file: UploadFile, dest_path: Path) -> None:
+        file.file.seek(0)
+        with open(dest_path, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+
     def _set_image_in_config(self, config: dict, key: str, path: str) -> dict:
         audio_match = re.match(r'^audio(\d+)$', key)
         bild_match = re.match(r'^bild(\d+)$', key)
@@ -129,6 +152,10 @@ class TeilImageImportService:
                 bilder.append(None)
             bilder[index] = path
             config["bilder"] = bilder
+
+        elif key == "context":
+            # TestDaF : photo de la bande de consigne (hoeren_teil1_context.jpg)
+            config["context_image"] = path
 
         elif key.startswith("person_"):
             letter = key.split("_", 1)[1]
@@ -228,3 +255,18 @@ class TeilImageImportService:
             )
         )
         return result.scalar_one_or_none()
+
+    async def _context_image_map(self, subject_id: uuid.UUID) -> dict[str, Teil]:
+        """{nom du fichier attendu: Teil}, d'après le context_image de chaque Aufgabe.
+        Le nom reste le même après import : une photo peut être réimportée."""
+        result = await self.db.execute(
+            select(Teil)
+            .join(Module, Module.id == Teil.module_id)
+            .where(Module.subject_id == subject_id)
+        )
+        out: dict[str, Teil] = {}
+        for teil in result.scalars().all():
+            name = Path(str((teil.config or {}).get("context_image") or "")).name.lower()
+            if name:
+                out[name] = teil
+        return out

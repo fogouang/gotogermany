@@ -5,8 +5,11 @@ Session Sprechen TestDaF en mode enregistré (sans IA en direct).
 
 Déroulé :
   1. start()      : charge le sujet, débite les crédits (fait par le
-                    router), génère/rappelle les voix de l'interlocuteur,
-                    renvoie les 7 tâches à jouer côté navigateur.
+                    router), prépare le déroulé de chaque tâche en phases
+                    (consigne lue, préparation, Beitrag, question, parole)
+                    et renvoie les 7 tâches à jouer côté navigateur.
+                    Les mp3 importés avec le sujet sont utilisés en priorité ;
+                    sinon les voix sont générées avec edge-tts (cache disque).
   2. add_recording() : reçoit l'enregistrement d'une tâche et lance sa
                     transcription Gemini en arrière-plan. Une session qui
                     plante à la tâche 5 ne perd pas les 4 premières.
@@ -14,7 +17,8 @@ Déroulé :
                     ont échoué, corrige avec Claude, enregistre le résultat
                     dans la même table que les autres oraux (il apparaît
                     dans "Mes résultats") et renvoie le même format de
-                    résultat que sprechen_agent.
+                    résultat que sprechen_agent, avec les Lösungshinweise
+                    de chaque tâche (affichés après l'épreuve seulement).
 
 Stockage en mémoire du process, comme sprechen_agent (V1).
 """
@@ -36,12 +40,17 @@ from app.modules.sprechen_agent.service import SprechenAgentService
 from app.modules.sprechen_agent.session_state import CriterionScore, TeilGrading
 
 from . import grading, transcription, tts
-from .schemas import TestDafTaskOut
+from .schemas import TestDafPhaseOut, TestDafTaskOut
 
 TESTDAF_FORMAT_TYPE = "oral_testdaf"
 SESSION_TTL = timedelta(hours=3)
 FINISH_TRANSCRIPTION_TIMEOUT_SECONDS = 90.0
 LIVE_PROVIDER_LABEL = "recorded"
+
+# Phases du déroulé (même vocabulaire que le JSON des sujets)
+TIMED_PHASES = {"prep", "speak"}
+AUDIO_PHASES = {"instructions_audio", "stimulus_audio", "prompt_audio"}
+SHOWABLE = {"stimulus_text", "grafik", "gliederung"}
 
 
 class TestDafSessionError(Exception):
@@ -122,16 +131,111 @@ async def create_session(
     return session
 
 
+# ---------------------------------------------------------------------------
+# Déroulé en phases
+# ---------------------------------------------------------------------------
+
+def _imported(phase: dict[str, Any]) -> bool:
+    """mp3 importé avec le sujet : l'import remplace le chemin et mesure la durée."""
+    return bool(phase.get("file")) and phase.get("duration_seconds") is not None
+
+
+def _shown_support(task: dict[str, Any]) -> str | None:
+    if task.get("stimulus_text"):
+        return "stimulus_text"
+    if task.get("gliederung"):
+        return "gliederung"
+    if task.get("grafik"):
+        return "grafik"
+    return None
+
+
+def _legacy_phases(task: dict[str, Any]) -> list[dict[str, Any]]:
+    """Sujets importés avant les phases : même déroulé, reconstruit depuis les durées."""
+    show = _shown_support(task)
+    lines = tts.parse_audio_prompt(task.get("audio_prompt"))
+    phases: list[dict[str, Any]] = []
+    if task.get("grafik") and task.get("grafik_seconds"):
+        phases.append({"type": "prep", "seconds": task["grafik_seconds"], "show": "grafik"})
+    if len(lines) > 1:
+        phases.append({"type": "stimulus_audio"})
+    phases.append({"type": "prep", "seconds": task.get("prep_seconds") or 0, "show": show})
+    if lines:
+        phases.append({"type": "prompt_audio"})
+    hidden = task.get("stimulus_hidden_after_seconds") is not None
+    phases.append({"type": "speak", "seconds": task.get("speak_seconds") or 0, "show": None if hidden else show})
+    return phases
+
+
+def _raw_phases(task: dict[str, Any]) -> list[dict[str, Any]]:
+    phases = [
+        p for p in (task.get("phases") or [])
+        if isinstance(p, dict) and p.get("type") in TIMED_PHASES | AUDIO_PHASES
+    ]
+    return phases or _legacy_phases(task)
+
+
+async def _public_phases(task: dict[str, Any], audio_url_for) -> list[TestDafPhaseOut]:
+    raw = _raw_phases(task)
+
+    # Voix edge-tts seulement s'il manque un mp3 importé pour le Beitrag ou la question
+    needs_tts = any(p["type"] in ("stimulus_audio", "prompt_audio") and not _imported(p) for p in raw)
+    statement_urls: list[str] = []
+    question_url: str | None = None
+    if needs_tts:
+        statement_files, question_file = await tts.build_task_audio(task.get("audio_prompt"))
+        statement_urls = [audio_url_for(f) for f in statement_files]
+        question_url = audio_url_for(question_file) if question_file else None
+
+    out: list[TestDafPhaseOut] = []
+    for p in raw:
+        kind = p["type"]
+        show = p.get("show") if p.get("show") in SHOWABLE else None
+
+        if kind in TIMED_PHASES:
+            seconds = p.get("seconds") or (task.get("speak_seconds") if kind == "speak" else 0) or 0
+            out.append(TestDafPhaseOut(type=kind, seconds=int(seconds), show=show))
+            continue
+
+        if _imported(p):
+            out.append(
+                TestDafPhaseOut(
+                    type=kind,
+                    show=show,
+                    audio_path=str(p["file"]),
+                    duration_seconds=float(p["duration_seconds"]),
+                )
+            )
+            continue
+
+        if kind == "stimulus_audio":
+            urls = statement_urls
+        elif kind == "prompt_audio" and question_url:
+            urls = [question_url]
+        else:
+            urls = []
+        if urls:
+            out.append(TestDafPhaseOut(type=kind, show=show, audio_urls=urls))
+        # Consigne sans mp3 importé : le navigateur la remplace par un temps de lecture
+    return out
+
+
+def _context_image(task: dict[str, Any]) -> str | None:
+    """Seulement une photo réellement importée (chemin sous /images)."""
+    path = task.get("context_image")
+    return path if isinstance(path, str) and path.startswith("exams/") else None
+
+
 async def build_public_tasks(session: TestDafSession, audio_url_for) -> list[TestDafTaskOut]:
-    """audio_url_for(filename) -> URL absolue de la route audio."""
+    """audio_url_for(filename) -> URL absolue de la route audio edge-tts."""
     out: list[TestDafTaskOut] = []
     for task in session.tasks:
-        statement_files, question_file = await tts.build_task_audio(task.get("audio_prompt"))
         lines = tts.parse_audio_prompt(task.get("audio_prompt"))
         out.append(
             TestDafTaskOut(
                 teil_number=task["teil_number"],
                 name=task.get("name", ""),
+                title=task.get("title"),
                 situation=task.get("situation"),
                 instructions=task.get("instructions"),
                 prep_seconds=int(task.get("prep_seconds") or 0),
@@ -140,17 +244,19 @@ async def build_public_tasks(session: TestDafSession, audio_url_for) -> list[Tes
                 stimulus_text=task.get("stimulus_text"),
                 stimulus_hidden_after_seconds=task.get("stimulus_hidden_after_seconds"),
                 grafik=task.get("grafik"),
-                grafik_seconds=task.get("grafik_seconds"),
                 gliederung=task.get("gliederung"),
                 gliederung_title=task.get("gliederung_title"),
-                listen_seconds=task.get("listen_seconds"),
-                statement_audio_urls=[audio_url_for(f) for f in statement_files],
-                question_audio_url=audio_url_for(question_file) if question_file else None,
+                context_image=_context_image(task),
+                phases=await _public_phases(task, audio_url_for),
                 interlocutor=lines[-1].speaker if lines else None,
             )
         )
     return out
 
+
+# ---------------------------------------------------------------------------
+# Enregistrements et correction
+# ---------------------------------------------------------------------------
 
 async def _transcribe_into(recording: _Recording, gemini_api_key: str) -> None:
     try:
@@ -196,6 +302,11 @@ async def _collect_transcripts(session: TestDafSession, gemini_api_key: str) -> 
         await asyncio.gather(*(_transcribe_into(r, gemini_api_key) for r in retry))
 
     return {n: (r.transcript or "[Transkription fehlgeschlagen]") for n, r in session.recordings.items()}
+
+
+def _modellantwort(task: dict[str, Any]) -> dict[str, Any] | None:
+    value = task.get("modellantwort")
+    return value if isinstance(value, dict) and value else None
 
 
 async def finish(
@@ -270,6 +381,7 @@ async def finish(
     await forget_session(session.session_id)
 
     names = {g.teil_number: g.name for g in result.tasks}
+    raw_by_number = {t["teil_number"]: t for t in session.tasks}
     percent = (result.total_score / result.total_max_score * 100) if result.total_max_score else 0.0
     return sprechen_schemas.GradingResponse(
         session_id=session.session_id,
@@ -284,6 +396,9 @@ async def finish(
                 ],
                 teil_score=t.teil_score,
                 teil_max_score=t.teil_max_score,
+                # Après l'épreuve seulement : pistes officielles et modèle s'il existe
+                loesungshinweise=raw_by_number.get(t.teil_number, {}).get("loesungshinweise"),
+                modellantwort=_modellantwort(raw_by_number.get(t.teil_number, {})),
             )
             for t in teile
         ],

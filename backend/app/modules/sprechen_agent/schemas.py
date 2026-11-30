@@ -167,6 +167,9 @@ class TeilGradingOut(BaseModel):
     criteria: list[CriterionScoreOut]
     teil_score: float
     teil_max_score: float
+    # TestDaF enregistré : pistes officielles et modèle, envoyés après l'épreuve
+    loesungshinweise: str | None = None
+    modellantwort: dict | None = None
 
 
 class GradingResponse(BaseModel):

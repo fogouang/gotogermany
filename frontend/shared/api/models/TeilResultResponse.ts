@@ -9,5 +9,7 @@ export type TeilResultResponse = {
     max_score: number;
     score_obtained: number;
     answers?: Array<AnswerDetailResponse>;
+    transcription?: (string | null);
+    config?: (Record<string, any> | null);
 };
 

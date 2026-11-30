@@ -9,5 +9,7 @@ export type TeilGradingOut = {
     criteria: Array<CriterionScoreOut>;
     teil_score: number;
     teil_max_score: number;
+    loesungshinweise?: (string | null);
+    modellantwort?: (Record<string, any> | null);
 };
 

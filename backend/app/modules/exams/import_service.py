@@ -14,6 +14,8 @@ Import d'un sujet complet depuis un JSON.
 """
 import json
 import re
+import io
+from copy import deepcopy
 from pathlib import Path
 from uuid import UUID
 
@@ -123,6 +125,7 @@ STRICT_SUM_PROVIDERS = {"TELC", "ÖSD", "TestDaF"}
 # Exclus volontairement (ils donnent la réponse) : transcript_marked, et la
 # transcription de woerter_im_transkript (l'écart avec transcript_shown = la solution).
 TESTDAF_CONFIG_KEYS = (
+    "name",
     "medium", "max_plays", "video_file", "slide",
     "segments", "options", "options_reusable", "begriffspaar", "tabelle", "tabelle_title",
     "grafik", "summary_title", "summary_sentences", "summary_hidden_while_listening",
@@ -130,6 +133,8 @@ TESTDAF_CONFIG_KEYS = (
     "prep_seconds", "speak_seconds", "listen_seconds", "audio_prompt", "audio_prompt_speaker",
     "stimulus_hidden_after_seconds", "grafik_seconds", "gliederung", "gliederung_title",
     "notizen_hinweis", "word_count_min",
+    "renderer", "title", "context_image", "phases", "scoring_rule",
+    "wortschatz", "modellantwort",
 )
 
 # ECL : exemple 0 (affiché avec sa réponse, comme dans l'examen), oral, images du Teil 3
@@ -164,7 +169,82 @@ def _is_auto_format(format_type: str) -> bool:
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
+# TestDaF digital : écran du lecteur et déroulé des Aufgaben (Hören, Sprechen)
+TESTDAF_RENDERERS = {
+    "lueckentext_auswahl", "abschnitte_ordnen", "mc_akkordeon",
+    "sprachhandlungen_zuordnen", "kategorien_matrix", "begriffspaar_tabelle",
+    "saetze_markieren", "tabelle_kurzantwort", "begriffspaar_notizen",
+    "woerter_markieren", "freitext", "sprechen_aufnahme",
+}
+TIMED_PHASES = {"preview", "review", "prep", "speak"}
+AUDIO_PHASES = {"instructions_audio", "media", "stimulus_audio", "prompt_audio"}
+SCORING_RULES = {"positions_capped", "transitions"}
 
+def _validate_testdaf_teil(
+    t: dict, module_slug: str, label: str, n_questions: int,
+    errors: list[str], warnings: list[str],
+) -> None:
+    """renderer, scoring_rule et phases d'un Teil TestDaF.
+    renderer et phases absents = avertissement (sujets pas encore migrés)."""
+    renderer = t.get("renderer")
+    if not renderer:
+        warnings.append(f"{label} : 'renderer' absent (écran du lecteur non défini).")
+    elif renderer not in TESTDAF_RENDERERS:
+        errors.append(f"{label} : renderer '{renderer}' inconnu.")
+
+    rule = t.get("scoring_rule")
+    if rule is not None:
+        if rule not in SCORING_RULES:
+            errors.append(f"{label} : scoring_rule '{rule}' inconnue.")
+        elif n_questions <= (t.get("max_score") or 0):
+            errors.append(
+                f"{label} : {rule} demande plus de positions ({n_questions}) "
+                f"que de points ({t.get('max_score')})."
+            )
+
+    is_horen = "hor" in module_slug or "hoer" in module_slug
+    is_sprechen = "sprechen" in module_slug
+    if not (is_horen or is_sprechen):
+        return
+
+    phases = t.get("phases")
+    if not phases:
+        warnings.append(f"{label} : 'phases' absent (déroulé audio non défini).")
+        return
+    if not isinstance(phases, list):
+        errors.append(f"{label} : 'phases' doit être une liste.")
+        return
+
+    for i, p in enumerate(phases, start=1):
+        ptype = p.get("type") if isinstance(p, dict) else None
+        if ptype in TIMED_PHASES:
+            sec = p.get("seconds")
+            if not _is_number(sec) or sec < 0 or (ptype in ("prep", "speak") and sec == 0):
+                errors.append(f"{label} : phase {i} ({ptype}) sans durée valide.")
+        elif ptype in AUDIO_PHASES:
+            if not p.get("file"):
+                errors.append(f"{label} : phase {i} ({ptype}) sans fichier audio.")
+        else:
+            errors.append(f"{label} : phase {i} de type inconnu '{ptype}'.")
+
+    types = [p.get("type") for p in phases if isinstance(p, dict)]
+    if is_horen and types.count("media") != 1:
+        errors.append(f"{label} : une phase 'media' attendue, {types.count('media')} trouvée(s).")
+    if is_sprechen:
+        if types.count("speak") != 1:
+            errors.append(f"{label} : une phase 'speak' attendue, {types.count('speak')} trouvée(s).")
+        elif types[-1] != "speak":
+            errors.append(f"{label} : la phase 'speak' doit être la dernière.")
+
+
+def _audio_duration(content: bytes) -> float | None:
+    """Durée d'un MP3 en secondes (sert au timer de l'Aufgabe), None si illisible."""
+    try:
+        from mutagen.mp3 import MP3
+        return round(MP3(io.BytesIO(content)).info.length, 1)
+    except Exception:
+        return None
+    
 def _validate_exam_json(data: dict, provider: str) -> tuple[list[str], list[str]]:
     """Retourne (erreurs bloquantes, avertissements)."""
     errors: list[str] = []
@@ -255,6 +335,9 @@ def _validate_exam_json(data: dict, provider: str) -> tuple[list[str], list[str]
                     f"(question manquante ?)."
                 )
 
+            if provider == "TestDaF":
+                _validate_testdaf_teil(t, slug, label, len(questions), errors, warnings)
+                
         teile_total += sum(wahl_maxes.values())
 
         # Module a choix (ex. TELC B2 Schriftlicher Ausdruck : Aufgabe A ou B) :
@@ -818,6 +901,27 @@ class ExamImportService:
             dest_path.write_bytes(content)
             relative_path = f"exams/{exam_id}/subjects/{subject.id}/{filename}"
 
+            # TestDaF : fichier d'une phase du déroulé (consigne, Hörtext, stimulus, question)
+            phases = (teil.config or {}).get("phases") or []
+            phase_idx = [
+                i for i, p in enumerate(phases)
+                if isinstance(p, dict) and Path(str(p.get("file", ""))).name.lower() == filename.lower()
+            ]
+            if phase_idx:
+                config = deepcopy(teil.config)
+                duration = _audio_duration(content)
+                for i in phase_idx:
+                    config["phases"][i]["file"] = relative_path
+                    if duration:
+                        config["phases"][i]["duration_seconds"] = duration
+                teil.config = config
+                kinds = ", ".join(phases[i]["type"] for i in phase_idx)
+                log.append(
+                    f"✅ {filename} → Teil {teil_number}, phase {kinds}"
+                    + (f" ({duration:g} s)" if duration else " (durée illisible)")
+                )
+                continue
+            
             # Mettre à jour les questions
             result = await self.db.execute(
                 select(Question).where(Question.teil_id == teil.id)

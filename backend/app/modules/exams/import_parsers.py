@@ -253,7 +253,7 @@ def parse_free_text(teil_data: dict) -> list[dict]:
         content["graph_description"] = teil_data["graph_description"]
 
     # TestDaF digital : thème (Aufgabe 1), question + texte + graphique (Aufgabe 2), minimum de mots
-    for key in ("thema", "fragestellung", "stimulus_text", "grafik"):
+    for key in ("thema", "fragestellung", "stimulus_text", "grafik", "statements"):
         if teil_data.get(key):
             content[key] = teil_data[key]
     if teil_data.get("word_count_min"):
