@@ -105,7 +105,7 @@
   --color-td-text: #222222;
   --color-td-mark: #f8c98a;
   --font-testdaf: Arial, Helvetica, sans-serif;
-  
+
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-heading:
@@ -113,6 +113,8 @@
     "Segoe UI", sans-serif;
 }
 
+/* Écrans peu hauts (portables) : variante short:, ex. short:pt-2 */
+@custom-variant short (@media (max-height: 820px));
 /* ========================================
    VARIABLES THÈME LIGHT (par défaut)
    ======================================== */
