@@ -106,7 +106,7 @@ class ExamAccessService:
                 return False
             return await self._has_active_class(user_id)
 
-        if subject.subject_number <= 3:
+        if subject.subject_number <= 1:
             return True
 
         return await self.repo.user_has_access(user_id, subject.level_id)

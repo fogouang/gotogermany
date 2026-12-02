@@ -356,7 +356,7 @@ const slug = computed(() => route.params.slug as string);
 const { isCenterStudent, assignedExamSlug } = useVisibleCatalog();
 
 /** Nombre de sujets d'essai gratuits par niveau (miroir de la règle backend check_subject_access) */
-const FREE_SUBJECTS = 3;
+const FREE_SUBJECTS = 1;
 
 const { pending } = await useAsyncData(
   `exam-${slug.value}`,
