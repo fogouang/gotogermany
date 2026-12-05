@@ -12,7 +12,7 @@ Mapping :
     osd     + b1      → get_goethe_osd_b1_prompt  (structure identique à Goethe B1)
     osd     + b2      → get_osd_b2_prompt
     ecl     + b1/b2   → get_ecl_prompt             (ESQUISSE à valider)
-    testdaf + b2/c1   → get_testdaf_prompt         (ESQUISSE à valider)
+    testdaf + b2/c1/b2-c1 → get_testdaf_prompt
 """
 from app.modules.corrections.prompts.testdaf_prompt import get_testdaf_prompt
 from app.modules.corrections.prompts.ecl_prompt import get_ecl_prompt
@@ -35,8 +35,8 @@ class TaskData:
     text: str                           # Réponse du candidat
     instruction: str                    # Consigne de la question
     bullet_points: list[str] = field(default_factory=list)   # Points à traiter
-    opinion_quote: str = ""             # Goethe B1 Teil 2 : citation du forum
-    topic: str = ""                     # Goethe/ÖSD B2 Teil 1 : thème
+    opinion_quote: str = ""             # Goethe B1 Teil 2 : citation du forum ; TestDaF A1 : avis cités
+    topic: str = ""                     # Goethe/ÖSD B2 Teil 1 : thème ; TestDaF A1 : thème
     context_ad: str = ""                # Telc B2 : annonce ; ÖSD B2 Teil 1 : Informationsblatt ; TestDaF A2 : texte source + graphique
 
 # ─────────────────────────────────────────────────────────
@@ -44,7 +44,8 @@ class TaskData:
 # ─────────────────────────────────────────────────────────
 
 SUPPORTED_PROVIDERS = {"telc", "goethe", "osd", "ecl", "testdaf"}
-SUPPORTED_LEVELS    = {"b1", "b2", "c1"}
+# « b2-c1 » : niveau TestDaF tel qu'enregistré en base
+SUPPORTED_LEVELS    = {"b1", "b2", "c1", "b2-c1"}
 
 # Nombre de tâches attendues par (provider, level)
 EXPECTED_TASK_COUNT = {
@@ -58,6 +59,7 @@ EXPECTED_TASK_COUNT = {
     ("ecl",     "b2"): 2,
     ("testdaf", "b2"): 2,
     ("testdaf", "c1"): 2,
+    ("testdaf", "b2-c1"): 2,
 }
 
 # Score maximum par (provider, level)
@@ -72,6 +74,7 @@ MAX_SCORES = {
     ("ecl",     "b2"): 25,
     ("testdaf", "b2"): 20,
     ("testdaf", "c1"): 20,
+    ("testdaf", "b2-c1"): 20,
 }
 
 def _with_points(instruction: str, points: list[str], label: str = "Leitpunkte") -> str:
@@ -182,14 +185,22 @@ def build_correction_prompt(
             task2_bullets=t2.bullet_points,
         )
 
-    # ── TestDaF (esquisse) ──────────────────────────────
+    # ── TestDaF ─────────────────────────────────────────
     if provider == "testdaf":
         t1, t2 = tasks[0], tasks[1]
+        # Aufgabe 1 : thème et avis cités (Statements) ajoutés à la consigne
+        task1_instruction = "\n\n".join(
+            p for p in (
+                _with_points(t1.instruction, t1.bullet_points),
+                f"Thema: {t1.topic}" if t1.topic else "",
+                f"Aussagen in der Aufgabe:\n{t1.opinion_quote}" if t1.opinion_quote else "",
+            ) if p
+        )
         return get_testdaf_prompt(
             task1_text=t1.text,
-            task1_instruction=t1.instruction,
+            task1_instruction=task1_instruction,
             task2_text=t2.text,
-            task2_instruction=t2.instruction,
+            task2_instruction=_with_points(t2.instruction, t2.bullet_points),
             task2_source=t2.context_ad,
         )
 
@@ -235,6 +246,12 @@ def _validate(provider: str, level: str, tasks: list[TaskData]) -> None:
             f"Examen {provider.upper()} {level.upper()} attend {expected} tâche(s), "
             f"mais {len(tasks)} ont été fournies."
         )
+
+    # TestDaF : une Aufgabe non rédigée est notée 0, elle ne bloque pas la correction
+    if provider == "testdaf":
+        if not any(t.text and t.text.strip() for t in tasks):
+            raise ValueError("Aucun texte rédigé : rien à corriger.")
+        return
 
     for i, task in enumerate(tasks, start=1):
         if not task.text or not task.text.strip():

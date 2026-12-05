@@ -15,6 +15,22 @@
       </div>
     </div>
 
+    <!-- ── TestDaF : même écran que l'examen ── -->
+    <TdSchreibenSimulator
+      v-else-if="subject && isTestDaf"
+      class="min-h-0 flex-1"
+      :tasks="subject.tasks"
+      :answers="answers"
+      :right-label="`TestDaF ${subject.level?.toUpperCase() ?? ''}`"
+      :correcting="store.correcting"
+      :error="store.correctionError"
+      :credits="authStore.aiCredits"
+      @update-answer="(i, text) => (answers[i] = text)"
+      @correct="launchCorrection"
+      @buy="navigateTo(localePath('/dashboard/credits'))"
+    />
+
+    <!-- ── Autres examens (telc, Goethe, ÖSD…) ── -->
     <template v-else-if="subject">
       <!-- ══ Barre du haut ══ -->
       <div class="flex shrink-0 items-center gap-3 border-b border-line bg-card px-4 py-3">
@@ -46,13 +62,13 @@
           >
             <span
               class="flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors"
-              :class="wordCount(i) >= (task.word_count_min ?? 0) ? 'bg-primary text-white' : 'bg-card-2 text-muted'"
+              :class="wordCount(i) >= wordMin(task) ? 'bg-primary text-white' : 'bg-card-2 text-muted'"
             >
-              <i v-if="wordCount(i) >= (task.word_count_min ?? 0)" class="pi pi-check text-[10px]" />
+              <i v-if="wordCount(i) >= wordMin(task)" class="pi pi-check text-[10px]" />
               <template v-else>{{ i + 1 }}</template>
             </span>
-            <span>Teil {{ task.teil }}</span>
-            <span class="hidden text-xs text-faint sm:inline">({{ wordCount(i) }}/{{ task.word_count_max }})</span>
+            <span>{{ taskLabel(task) }}</span>
+            <span class="hidden text-xs text-faint sm:inline">({{ wordCount(i) }}/{{ wordGoal(task) }})</span>
           </button>
         </div>
       </div>
@@ -253,6 +269,32 @@
                       </div>
                     </div>
 
+                    <!-- Avis cités dans la consigne -->
+                    <div v-if="task.statements?.length" class="space-y-2">
+                      <div
+                        v-for="(s, si) in task.statements"
+                        :key="si"
+                        class="rounded-leaf border border-line bg-card-2 p-3 text-sm text-ink"
+                      >
+                        <p v-if="statementAuthor(s)" class="mb-1 font-semibold">{{ statementAuthor(s) }}</p>
+                        <p class="italic">„{{ statementText(s) }}“</p>
+                      </div>
+                    </div>
+
+                    <!-- Texte à lire -->
+                    <div v-if="task.stimulus_text" class="overflow-hidden rounded-card border border-line bg-card">
+                      <p class="border-b border-line bg-card-2 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                        Text
+                      </p>
+                      <div class="px-5 py-4">
+                        <p v-if="task.title" class="mb-2 font-bold text-ink">{{ task.title }}</p>
+                        <p class="whitespace-pre-line text-sm leading-relaxed text-ink">{{ task.stimulus_text }}</p>
+                      </div>
+                    </div>
+
+                    <!-- Graphique -->
+                    <TdSprechenGrafik v-if="task.grafik" :grafik="task.grafik" />
+
                     <!-- Thème simple -->
                     <div v-if="task.topic" class="rounded-card border border-amber-500/30 bg-amber-500/10 p-5">
                       <p class="mb-2 text-xs font-bold uppercase tracking-wide text-amber-600">Thema</p>
@@ -279,13 +321,13 @@
                         </li>
                       </ul>
                       <p class="mt-3 text-xs font-medium text-amber-600">
-                        {{ task.word_count_min }}-{{ task.word_count_max }} {{ t("simulator_subject.word_range") }}
+                        {{ wordRangeLabel(task) }}
                         <span v-if="task.register === 'formell'"> · {{ t("simulator_subject.formal_required") }}</span>
                       </p>
                     </div>
                     <div v-else class="rounded-card border border-amber-500/30 bg-amber-500/10 p-4">
                       <p class="text-xs font-medium text-amber-600">
-                        {{ task.word_count_min }}-{{ task.word_count_max }} {{ t("simulator_subject.word_range") }}
+                        {{ wordRangeLabel(task) }}
                       </p>
                     </div>
                   </template>
@@ -340,15 +382,15 @@
                         <div class="h-1 w-24 rounded-full bg-line">
                           <div
                             class="h-1 rounded-full transition-all"
-                            :class="wordCount(i) >= task.word_count_max ? 'bg-emerald-500' : 'bg-primary'"
-                            :style="{ width: `${Math.min((wordCount(i) / task.word_count_max) * 100, 100)}%` }"
+                            :class="wordCount(i) >= wordGoal(task) ? 'bg-emerald-500' : 'bg-primary'"
+                            :style="{ width: `${Math.min((wordCount(i) / (wordGoal(task) || 1)) * 100, 100)}%` }"
                           />
                         </div>
                         <span
                           class="text-xs font-medium"
-                          :class="wordCount(i) >= task.word_count_min ? 'text-emerald-600' : 'text-faint'"
+                          :class="wordCount(i) >= wordMin(task) ? 'text-emerald-600' : 'text-faint'"
                         >
-                          / {{ task.word_count_max }}
+                          / {{ wordGoal(task) }}
                         </span>
                       </div>
                     </div>
@@ -360,9 +402,9 @@
                       v-for="(task2, ti) in subject.tasks"
                       :key="ti"
                       class="rounded-full px-2 py-1 text-xs font-medium"
-                      :class="wordCount(ti) >= (task2.word_count_min ?? 0) ? 'bg-primary/10 text-primary' : 'bg-card-2 text-faint'"
+                      :class="wordCount(ti) >= wordMin(task2) ? 'bg-primary/10 text-primary' : 'bg-card-2 text-faint'"
                     >
-                      Teil {{ task2.teil }} : {{ wordCount(ti) }}/{{ task2.word_count_max }}
+                      {{ taskLabel(task2) }} : {{ wordCount(ti) }}/{{ wordGoal(task2) }}
                     </span>
                   </div>
 
@@ -429,13 +471,13 @@
                   <div
                     v-else-if="store.correction"
                     class="rounded-card border-2 bg-card p-5"
-                    :class="store.correction.passed ? 'border-emerald-500' : 'border-orange-500'"
+                    :class="resultPositive ? 'border-emerald-500' : 'border-orange-500'"
                   >
                     <div class="flex flex-wrap items-center justify-between gap-3">
                       <div class="flex items-center gap-3">
                         <div
                           class="flex size-12 items-center justify-center rounded-full text-sm font-bold text-white"
-                          :class="store.correction.passed ? 'bg-emerald-500' : 'bg-orange-500'"
+                          :class="resultPositive ? 'bg-emerald-500' : 'bg-orange-500'"
                         >
                           {{ store.scorePercentage }}%
                         </div>
@@ -487,6 +529,8 @@ import type { ComponentPublicInstance } from "vue";
 import { useSimulatorStore } from "~/stores/simulator";
 import SprachlicheMittelPanel from "~/components/session/SprachlicheMittelPanel.vue";
 import { resolveMittelKey } from "#shared/sprachlicheMittel";
+import TdSprechenGrafik from "~/components/testdaf/sprechen/TdSprechenGrafik.vue";
+import TdSchreibenSimulator from "~/components/testdaf/TdSchreibenSimulator.vue";
 
 definePageMeta({ layout: "dashboard" });
 
@@ -518,6 +562,26 @@ const wordCount = (i: number): number => {
 const totalWords = computed(() => answers.value.reduce((sum, _, i) => sum + wordCount(i), 0));
 const canCorrect = computed(() => answers.value.some((_, i) => wordCount(i) > 0));
 
+// ── TestDaF : écran d'examen dédié (TdSchreibenSimulator) ──
+const isTestDaf = computed(() => (subject.value?.provider ?? "").toLowerCase() === "testdaf");
+
+// Longueurs : celles du sujet (le TestDaF a son propre écran)
+const wordMin = (task: any): number => task.word_count_min ?? 0;
+const wordGoal = (task: any): number => task.word_count_max ?? 0;
+const wordRangeLabel = (task: any): string =>
+  `${task.word_count_min}-${task.word_count_max} ${t("simulator_subject.word_range")}`;
+const taskLabel = (task: any) => `Teil ${task.teil}`;
+
+const resultPositive = computed(() => !!store.correction?.passed);
+
+// TestDaF : correction terminée -> page de résultat directement
+watch(
+  () => store.correction,
+  (c) => {
+    if (c && isTestDaf.value) goToResults();
+  },
+);
+
 // ── Choix de thème / variante d'opinion : un état par tâche ──
 const selectedThemes = ref<Record<number, string | null>>({});
 const selectedVariants = ref<Record<number, string | null>>({});
@@ -548,6 +612,7 @@ const providerColor = (p: string) =>
     goethe: "bg-blue-500/10 text-blue-600",
     telc: "bg-purple-500/10 text-purple-600",
     osd: "bg-orange-500/10 text-orange-600",
+    testdaf: "bg-sky-500/10 text-sky-600",
   })[p.toLowerCase()] ?? "bg-card-2 text-muted";
 
 // ── Sprachliche Mittel : dérivé des champs typés du sujet ──
@@ -588,6 +653,10 @@ const parseStimulus = (raw: any): { text: string; title?: string; author?: strin
 const getStimulusText = (task: any): string => parseStimulus(task.stimulus).text;
 const getStimulusAuthor = (task: any): string => parseStimulus(task.stimulus).author || task.stimulus_author || "";
 const getStimulusTitle = (task: any): string => parseStimulus(task.stimulus).title || "";
+
+// Avis cités : une phrase simple ou { name, text }
+const statementText = (s: any): string => (typeof s === "string" ? s : s?.text || s?.statement || "");
+const statementAuthor = (s: any): string => (typeof s === "string" ? "" : s?.name || s?.person || s?.author || "");
 
 // ── Caractères spéciaux allemands ──
 const specialChars = ["ä", "ö", "ü", "Ä", "Ö", "Ü", "ß"];

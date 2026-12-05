@@ -1056,6 +1056,8 @@
   },
   "simulator_subject": {
     "points_label": "Punkte",
+    "td_confirm_title": "Texte korrigieren lassen?",
+    "td_confirm_text": "Aufgabe 1: {w1} Wörter, Aufgabe 2: {w2} Wörter. Die Korrektur kostet 1 KI-Credit ({n} verfügbar). Eine leere Aufgabe wird mit 0 bewertet.",
     "words_written": "geschriebene(s) Wort(e)",
     "ad_context": "Anzeige / Kontext",
     "task_label": "Aufgabe",

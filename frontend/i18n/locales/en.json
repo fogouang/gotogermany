@@ -1057,6 +1057,8 @@
   },
   "simulator_subject": {
     "points_label": "points",
+    "td_confirm_title": "Get your texts corrected?",
+"td_confirm_text": "Aufgabe 1: {w1} words, Aufgabe 2: {w2} words. The correction uses 1 AI credit ({n} available). An empty Aufgabe scores 0.",
     "words_written": "word(s) written",
     "ad_context": "Ad / Context",
     "task_label": "Task",

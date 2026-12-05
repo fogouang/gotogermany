@@ -1046,6 +1046,8 @@
     }
   },
   "simulator_subject": {
+    "td_confirm_title": "Faire corriger vos textes ?",
+"td_confirm_text": "Aufgabe 1 : {w1} mots, Aufgabe 2 : {w2} mots. La correction utilise 1 crédit IA ({n} disponibles). Une Aufgabe vide est notée 0.",
     "points_label": "points",
     "words_written": "mot(s) rédigé(s)",
     "ad_context": "Annonce / Context",

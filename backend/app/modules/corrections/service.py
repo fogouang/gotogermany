@@ -45,7 +45,7 @@ from app.modules.corrections.prompts import (
 )
 from app.modules.corrections.response_normalizer import CRITERIA_CONFIG, rebuild_corrected_text
 from app.modules.exam_sessions.models import ExamSession, ExamSessionAnswer
-from app.modules.exams.models import Subject, Level
+from app.modules.exams.models import Subject, Level, Module, Teil
 
 from app.config import get_settings
 from app.modules.questions.models import Question
@@ -111,6 +111,33 @@ def _stimulus_text(raw) -> str:
         return f"{author}: {body}" if author else body
     return str(raw)
 
+def _statement_text(s) -> str:
+    """TestDaF Schreiben 1 : avis cité, str ou {name, text}."""
+    if isinstance(s, dict):
+        name = s.get("name") or s.get("person") or s.get("author") or ""
+        text = s.get("text") or s.get("statement") or ""
+        return f"{name}: {text}" if name else text
+    return str(s)
+
+
+def _grafik_text(g) -> str:
+    """TestDaF Schreiben 2 : données du graphique, lisibles par l'IA."""
+    if not g:
+        return ""
+    if not isinstance(g, dict):
+        return str(g)
+    unit = g.get("unit") or ""
+    lines = [f"Grafik: {g.get('title', '')}".strip()]
+    labels = g.get("labels") or []
+    for serie in g.get("series") or []:
+        values = serie.get("values") or []
+        pairs = ", ".join(f"{lab}: {val}{unit}" for lab, val in zip(labels, values))
+        lines.append(f"- {serie.get('name', '')}: {pairs}".strip())
+    for key in ("x_label", "y_label", "source", "note"):
+        if g.get(key):
+            lines.append(f"{key}: {g[key]}")
+    return "\n".join(lines)
+
 
 def _build_task_fields(content: dict, user_answer: dict, teil) -> dict:
     """Contexte complet d'une tâche Schreiben, quel que soit le format du sujet.
@@ -126,11 +153,22 @@ def _build_task_fields(content: dict, user_answer: dict, teil) -> dict:
     bullet_points = list(content.get("prompts") or [])
     topic = content.get("topic", "") or ""
     opinion_quote = content.get("opinion_quote", "") or _stimulus_text(content.get("stimulus"))
+    # Le simulateur passe un faux Teil sans config
+    config = getattr(teil, "config", None) or {}
     context_parts = [
         content.get("context_ad", ""),
         content.get("source_text", ""),
         content.get("graph_description", ""),
+        # TestDaF Schreiben 2 : question, texte à résumer et graphique
+        f"Fragestellung: {content['fragestellung']}" if content.get("fragestellung") else "",
+        content.get("stimulus_text") or config.get("stimulus_text") or "",
+        _grafik_text(content.get("grafik") or config.get("grafik")),
     ]
+    # TestDaF Schreiben 1 : thème et avis cités
+    topic = topic or content.get("thema", "") or ""
+    statements = content.get("statements") or config.get("statements") or []
+    if statements and not opinion_quote:
+        opinion_quote = "\n".join(f"- {_statement_text(s)}" for s in statements)
 
     # E-mail reçu (TELC)
     email = content.get("stimulus_email") or {}
@@ -187,7 +225,22 @@ def _build_task_fields(content: dict, user_answer: dict, teil) -> dict:
         "opinion_quote": opinion_quote,
         "context_ad": "\n\n".join(p for p in context_parts if p),
     }
-    
+  
+def _resolve_level(provider: str, level: str) -> str:
+    """Niveau tel que noté dans CRITERIA_CONFIG.
+    Ex. TestDaF : « b2-c1 » en base peut être « b2c1 » ou « b2_c1 » dans le barème."""
+    if (provider, level) in CRITERIA_CONFIG:
+        return level
+    compact = level.replace("-", "").replace("_", "").replace(" ", "")
+    candidates = [lv for (p, lv) in CRITERIA_CONFIG if p == provider]
+    for lv in candidates:
+        if lv.replace("-", "").replace("_", "").replace(" ", "") == compact:
+            return lv
+    # Un seul barème pour cet examen (TestDaF) : c'est celui-là
+    if len(candidates) == 1:
+        return candidates[0]
+    return level
+  
 class CorrectionService:
 
     def __init__(self, db: AsyncSession):
@@ -396,7 +449,7 @@ class CorrectionService:
         provider = exam_obj.provider.lower().strip().replace("ö", "o")
         level = level_obj.cefr_code.lower().strip()
 
-        return provider, level
+        return provider, _resolve_level(provider, level)
 
     async def _extract_tasks(
         self,
@@ -404,40 +457,42 @@ class CorrectionService:
         provider: str,
         level: str,
     ) -> list[TaskPayload]:
+        # Teil lu par jointure, pas par la relation question.teil : après un
+        # rescore (populate_existing), cette relation peut être vide en mémoire
         result = await self.db.execute(
-            select(ExamSessionAnswer)
-            .where(ExamSessionAnswer.session_id == session_id)
-            .options(
-                selectinload(ExamSessionAnswer.question)
-                .selectinload(Question.teil)
+            select(ExamSessionAnswer, Question, Teil)
+            .join(Question, Question.id == ExamSessionAnswer.question_id)
+            .join(Teil, Teil.id == Question.teil_id)
+            .where(
+                ExamSessionAnswer.session_id == session_id,
+                Question.question_type == "free_text",
             )
         )
-        all_answers = result.scalars().all()
+        rows = list(result.all())
 
-        free_text_answers = [
-            a for a in all_answers
-            if a.question.question_type == "free_text"
-        ]
-
-        if not free_text_answers:
+        if not rows:
             raise ValueError(
                 f"Aucune réponse free_text trouvée pour la session {session_id}."
             )
 
-        free_text_answers.sort(key=lambda a: a.question.teil.teil_number)
+        rows.sort(key=lambda row: row[2].teil_number)
 
         tasks = []
-        for answer in free_text_answers:
-            question = answer.question
+        for answer, question, teil in rows:
             user_answer = answer.user_answer or {}
-            fields = _build_task_fields(question.content or {}, user_answer, question.teil)
+            fields = _build_task_fields(question.content or {}, user_answer, teil)
             tasks.append(
                 TaskPayload(
-                    teil_number=question.teil.teil_number,
+                    teil_number=teil.teil_number,
                     text=user_answer.get("text", ""),
                     **fields,
                 )
             )
+
+        # TestDaF : une Aufgabe non rédigée compte comme un texte vide (notée 0),
+        # elle ne bloque pas la correction de l'autre
+        if provider == "testdaf":
+            tasks = await self._add_missing_testdaf_tasks(session_id, tasks)
 
         # Tâches au choix (telc B2 : Aufgabe A ou B) : l'examen n'attend qu'une
         # tâche, on garde celle que l'élève a rédigée (même logique que le simulateur)
@@ -452,6 +507,35 @@ class CorrectionService:
 
         return tasks
 
+    async def _add_missing_testdaf_tasks(
+        self,
+        session_id: uuid.UUID,
+        tasks: list[TaskPayload],
+    ) -> list[TaskPayload]:
+        """Complète avec les Aufgaben Schreiben du sujet qui n'ont aucune réponse."""
+        subject_id = (
+            await self.db.execute(select(ExamSession.subject_id).where(ExamSession.id == session_id))
+        ).scalar_one_or_none()
+        if subject_id is None:
+            return tasks
+
+        done = {t.teil_number for t in tasks}
+        result = await self.db.execute(
+            select(Question, Teil)
+            .join(Teil, Teil.id == Question.teil_id)
+            .join(Module, Module.id == Teil.module_id)
+            .where(Module.subject_id == subject_id, Question.question_type == "free_text")
+        )
+        for question, teil in result.all():
+            if teil.teil_number in done:
+                continue
+            fields = _build_task_fields(question.content or {}, {}, teil)
+            tasks.append(TaskPayload(teil_number=teil.teil_number, text="", **fields))
+            done.add(teil.teil_number)
+
+        tasks.sort(key=lambda t: t.teil_number)
+        return tasks
+
     async def _update_session_score(
         self,
         session: ExamSession,
@@ -461,18 +545,31 @@ class CorrectionService:
 
         Chaque réponse reçoit (note / max) x ses points : la notation par Teil
         de ExamSessionService la ramène ensuite au barème officiel du module.
+        TestDaF : chaque Aufgabe reçoit SA note (sur 10) donnée par la correction,
+        sinon une Aufgabe non rédigée diviserait la note du module par deux.
         La session sort ainsi de PENDING_REVIEW et son score global compte le Schreiben.
         """
         ratio = (correction.overall_score / correction.max_score) if correction.max_score else 0.0
 
+        # TestDaF : note propre à chaque Aufgabe (tasks[0] = Aufgabe 1, tasks[1] = Aufgabe 2)
+        task_ratio: dict[int, float] = {}
+        if correction.provider == "testdaf":
+            for i, t in enumerate(correction.tasks or []):
+                if isinstance(t, dict) and t.get("max_score"):
+                    task_ratio[i + 1] = float(t.get("score") or 0) / float(t["max_score"])
+
         result = await self.db.execute(
-            select(ExamSessionAnswer)
-            .where(ExamSessionAnswer.session_id == session.id)
-            .options(selectinload(ExamSessionAnswer.question))
+            select(ExamSessionAnswer, Question, Teil)
+            .join(Question, Question.id == ExamSessionAnswer.question_id)
+            .join(Teil, Teil.id == Question.teil_id)
+            .where(
+                ExamSessionAnswer.session_id == session.id,
+                Question.question_type == "free_text",
+            )
         )
-        for answer in result.scalars().all():
-            if answer.question.question_type == "free_text":
-                answer.score_obtained = round(ratio * float(answer.question.points or 0), 2)
+        for answer, question, teil in result.all():
+            r = task_ratio.get(teil.teil_number, ratio)
+            answer.score_obtained = round(r * float(question.points or 0), 2)
         await self.db.flush()
 
         # Import local : évite un import circulaire entre corrections et exam_sessions

@@ -50,6 +50,8 @@ async def create_correction(
         return await service.correct(request, current_user.id)
 
     except ValueError as e:
+        # Visible dans le log du serveur : cause exacte d'un refus de correction
+        logger.warning(f"Correction refusée pour la session {request.exam_session_id} : {e}")
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(e),
@@ -60,7 +62,8 @@ async def create_correction(
             detail="Accès refusé à cette session.",
         )
     except Exception as e:
-        logger.error(f"Erreur correction session {request.exam_session_id}: {e}")
+        # logger.exception : écrit aussi la trace complète (fichier et ligne de l'erreur)
+        logger.exception(f"Erreur correction session {request.exam_session_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Erreur lors de la correction IA : {str(e)}",

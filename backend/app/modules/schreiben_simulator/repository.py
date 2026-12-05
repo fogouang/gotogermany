@@ -2,6 +2,7 @@
 app/modules/schreiben_simulator/repository.py
 """
 from __future__ import annotations
+import re
 import uuid
 import logging
 from sqlalchemy import select
@@ -13,6 +14,26 @@ from app.modules.schreiben_simulator.schemas import SchreibenSubjectCreate, Schr
 logger = logging.getLogger(__name__)
 
 SIMULATOR_PROVIDERS = ["telc", "goethe", "ösd", "osd", "ecl", "testdaf"]
+
+DEFAULT_WORD_COUNT_TARGET = 150
+
+
+def _parse_word_count(value) -> tuple[int | None, int | None]:
+    """
+    Normalise word_count_target issu du JSON des questions.
+    Accepte : 200, 200.0, "200", "ca. 100–150", "100-150", None.
+    Retourne (plus petit nombre trouvé, plus grand nombre trouvé),
+    ou (None, None) si rien d'exploitable.
+    """
+    if value is None or isinstance(value, bool):
+        return None, None
+    if isinstance(value, (int, float)):
+        return int(value), int(value)
+    nums = [int(n) for n in re.findall(r"\d+", str(value))]
+    if not nums:
+        return None, None
+    return min(nums), max(nums)
+
 
 class SchreibenSubjectRepository:
 
@@ -241,8 +262,29 @@ class SchreibenSubjectRepository:
         for teil in sorted(schreiben_module.teile, key=lambda t: t.teil_number):
             question = next(iter(teil.questions), None)
             content = (question.content if question else {}) or {}
+            config = teil.config or {}
 
-            wct = content.get("word_count_target", 150)
+            # word_count_target peut être un int, une chaîne ("200")
+            # ou une plage ("ca. 100–150") selon le sujet importé.
+            raw_wct = content.get("word_count_target")
+            wc_lo, wc_hi = _parse_word_count(raw_wct)
+
+            if wc_lo is None:
+                if raw_wct is not None:
+                    logger.warning(
+                        f"word_count_target illisible ({raw_wct!r}) "
+                        f"sujet={subject.id} teil={teil.teil_number}, défaut {DEFAULT_WORD_COUNT_TARGET}"
+                    )
+                wct = DEFAULT_WORD_COUNT_TARGET
+                wc_min, wc_max = wct - 20, wct + 20
+            elif wc_hi != wc_lo:
+                # Plage explicite : on garde les vraies bornes
+                wct = (wc_lo + wc_hi) // 2
+                wc_min, wc_max = wc_lo, wc_hi
+            else:
+                wct = wc_lo
+                wc_min, wc_max = max(wct - 20, 0), wct + 20
+
             tasks.append({
                 "teil": teil.teil_number,
                 "scenario": content.get("scenario") or teil.instructions or "",
@@ -250,8 +292,8 @@ class SchreibenSubjectRepository:
                 "topic": content.get("topic", ""),
                 "context_ad": content.get("context_ad", ""),
                 "opinion_quote": "",  # remplacé par "stimulus" ci-dessous
-                "word_count_min": max(wct - 20, 0),
-                "word_count_max": wct + 20,
+                "word_count_min": wc_min,
+                "word_count_max": wc_max,
                 "word_count_target": wct,
                 # Passage direct, sans aplatissement — le frontend sait
                 # déjà interpréter cette forme (voir parseStimulus()).
@@ -266,6 +308,13 @@ class SchreibenSubjectRepository:
                 "recipient": content.get("recipient", ""),
                 "source_text": content.get("source_text", ""),
                 "graph_description": content.get("graph_description", ""),
+                # TestDaF : supports de l'Aufgabe (contenu de la question, sinon config du Teil)
+                "stimulus_text": content.get("stimulus_text") or config.get("stimulus_text") or "",
+                "grafik": content.get("grafik") or config.get("grafik"),
+                "statements": content.get("statements") or config.get("statements") or [],
+                "title": content.get("title") or config.get("title") or "",
+                "fragestellung": content.get("fragestellung", ""),
+                "thema": content.get("thema", ""),
             })
 
         if not tasks:

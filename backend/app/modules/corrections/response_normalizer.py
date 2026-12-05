@@ -137,6 +137,8 @@ CRITERIA_CONFIG: dict[tuple[str, str], dict] = {
     ("ecl", "b2"): {"shape": "ecl", "task_keys": ["task1", "task2"]},
     ("testdaf", "b2"): {"shape": "testdaf", "task_keys": ["task1", "task2"]},
     ("testdaf", "c1"): {"shape": "testdaf", "task_keys": ["task1", "task2"]},
+        # Niveau tel qu'enregistré en base pour le TestDaF
+    ("testdaf", "b2-c1"): {"shape": "testdaf", "task_keys": ["task1", "task2"]},
 }
 
 
@@ -586,12 +588,12 @@ TESTDAF_CRITERIA = [
 
 
 def _testdaf_level(points: float) -> str:
-    # HYPOTHÈSE : seuils indicatifs sur 20 (cf. testdaf_prompt.py)
+    # Mêmes seuils que la page de résultat et le prompt : 16-20 / 10-15 / 5-9 / 0-4
     if points >= 16:
         return "TDN 5"
-    if points >= 13:
+    if points >= 10:
         return "TDN 4"
-    if points >= 9:
+    if points >= 5:
         return "TDN 3"
     return "unter TDN 3"
 
@@ -649,8 +651,8 @@ def _normalize_testdaf(ai_result: dict, config: dict) -> dict:
     return {
         "overall_score": overall,
         "max_score": max_score,
-        # TestDaF n'a pas de "réussi" : repère interne = niveau TDN 3 estimé atteint
-        "passed": overall >= 9,
+        # TestDaF n'a pas de "réussi" : repère interne = TDN 4 estimé (comme l'affichage)
+        "passed": overall >= 10,
         "score_percentage": round(overall / max_score * 100, 1),
         "appreciation": f"Geschätztes Niveau: {tdn}. {ga.get('appreciation', '')}".strip(),
         "criteria": criteria,

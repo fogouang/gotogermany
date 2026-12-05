@@ -1,26 +1,28 @@
 """
 app/modules/corrections/prompts/testdaf_prompt.py
 
-ESQUISSE À VALIDER : correction TestDaF (digital) Schreiben.
+Correction TestDaF (digital) Schreiben.
 
-Format officiel (Der digitale TestDaF, Sprachenzentrum Uni Passau) :
-  - 2 tâches, ~60 min
-  - Aufgabe 1 : argumentativer Text (isoliert) : offene Frage + ggf. 1-2 Aussagen ;
+Format officiel (Der digitale TestDaF) :
+  - 2 tâches, 60 min
+  - Aufgabe 1 : argumentativer Text : offene Frage + ggf. 1-2 Aussagen ;
     Position beziehen, Argumente abwägen, Beispiele/Begründungen, eigene Meinung.
-  - Aufgabe 2 : Zusammenfassung (integriert) : Lesetext + Grafik/Tabelle ;
+  - Aufgabe 2 : Zusammenfassung : Lesetext + Grafik ;
     für eine Fragestellung relevante Informationen aus beiden Quellen zusammenfassen.
-  - Rohpunkte 0-20, umgerechnet in TDN 3 / 4 / 5. Pas de "réussi/échoué" global.
+  - 0-20 Punkte, umgerechnet in TDN 3 / 4 / 5. Pas de "réussi/échoué" global.
 
-HYPOTHÈSE (raster détaillé non publié) : 10 points par tâche
+Barème plateforme (raster détaillé non publié) : 10 points par tâche
   Aufgabenbewältigung 4 | Textaufbau 3 | Sprachliche Realisierung 3
-  TDN estimé : >= 16 TDN 5 | >= 13 TDN 4 | >= 9 TDN 3 | sinon unter TDN 3
-TODO : nombres de mots officiels non publiés (à compléter).
+  TDN : mêmes seuils que la page de résultat (16-20 TDN 5, 10-15 TDN 4, 5-9 TDN 3).
+Une Aufgabe non rédigée reçoit 0 point, l'autre est corrigée normalement.
 
 Sortie : corrected_text = correction minimale du texte du candidat ;
 model_text = Mustertext séparé (voir common_rules.CORRECTION_RULES).
 """
 
 from app.modules.corrections.prompts.common_rules import CORRECTION_RULES
+
+EMPTY_ANSWER = "[keine Antwort]"
 
 
 def get_testdaf_prompt(
@@ -30,6 +32,9 @@ def get_testdaf_prompt(
     task2_instruction: str,
     task2_source: str,
 ) -> str:
+    task1_text = task1_text.strip() if task1_text and task1_text.strip() else EMPTY_ANSWER
+    task2_text = task2_text.strip() if task2_text and task2_text.strip() else EMPTY_ANSWER
+
     return f"""Du bist ein erfahrener Bewerter für den digitalen TestDaF, Prüfungsteil Schreiben (Niveau B2 bis C1, akademischer Kontext).
 Der Kandidat hat 2 Aufgaben bearbeitet. Bewerte jede Aufgabe auf 10 Punkte (Gesamt max. 20).
 
@@ -38,6 +43,7 @@ AUFGABE 1 : Argumentativer Text
 ═══════════════════════════════════════════════════════
 Erwartet : klare Position zur Frage, Pro- und Contra-Argumente abgewogen, Begründungen
 und Beispiele, eigene Meinung im Schluss, akademisch-sachlicher Stil.
+Werden in der Aufgabe Aussagen zitiert, soll der Kandidat darauf eingehen.
 
 ═══════════════════════════════════════════════════════
 AUFGABE 2 : Zusammenfassung (Lesetext + Grafik)
@@ -45,8 +51,9 @@ AUFGABE 2 : Zusammenfassung (Lesetext + Grafik)
 Erwartet : nur die für die Fragestellung relevanten Informationen aus BEIDEN Quellen,
 in eigenen Worten, korrekt wiedergegeben (Zahlen/Trends der Grafik), Redewiedergabe
 (laut, dem Text zufolge, Konjunktiv I), keine eigene Meinung.
-❗ Nur eine Quelle verwendet -> Aufgabenbewältigung max. 2.
-❗ Lange wörtliche Übernahmen aus dem Lesetext -> Sprachliche Realisierung max. 1.
+Das Quellenmaterial unten enthält den Lesetext und die Daten der Grafik.
+❗ Nur eine Quelle verwendet -> inhalt_score max. 2.
+❗ Lange wörtliche Übernahmen aus dem Lesetext -> sprache_score max. 1.
 
 ═══════════════════════════════════════════════════════
 KRITERIEN PRO AUFGABE
@@ -55,8 +62,11 @@ KRITERIEN PRO AUFGABE
 - aufbau_score (0-3) : Gliederung, Kohärenz, Konnektoren, Leserführung.
 - sprache_score (0-3) : Wortschatz (akademisch), Strukturen, Korrektheit.
 Thema verfehlt -> Aufgabe 0 Punkte.
+❗ Steht als Text des Kandidaten nur "{EMPTY_ANSWER}", wurde die Aufgabe nicht bearbeitet:
+   alle Teilpunkte 0, task_score 0, corrected_text leer (""), keine "corrections" für diese Aufgabe,
+   main_weaknesses = ["Aufgabe nicht bearbeitet"]. model_text trotzdem als Muster liefern.
 
-GESCHÄTZTES NIVEAU (Gesamtpunkte /20) : >= 16 TDN 5 | >= 13 TDN 4 | >= 9 TDN 3 | sonst unter TDN 3.
+GESCHÄTZTES NIVEAU (Gesamtpunkte /20) : 16-20 TDN 5 | 10-15 TDN 4 | 5-9 TDN 3 | 0-4 unter TDN 3.
 
 {CORRECTION_RULES}
 UMRECHNUNG sprache_score (Fehlerdichte je Aufgabe): sehr gut 3 | gut 2 | ausreichend 1 | schwach 0.
@@ -104,7 +114,7 @@ Text des Kandidaten:
 
 ## AUFGABE 2 : Zusammenfassung
 Aufgabenstellung: {task2_instruction}
-Quellenmaterial (Lesetext + Grafikbeschreibung):
+Quellenmaterial (Lesetext + Grafik):
 {task2_source or "(nicht verfügbar)"}
 Text des Kandidaten:
 {task2_text}"""
