@@ -7,7 +7,13 @@
  * The REST-only types (LiveSessionResponse, LiveSessionListResponse,
  * CreateLiveSessionRequest, SubmitNotesRequest) ARE auto-generated
  * already (see ../models/) — not duplicated here.
+ *
+ * Mode groupe : en groupe uniquement, chaque frame binaire reçue commence
+ * par 1 octet = slot de l'émetteur (0 = examinateur, 1..n = candidats),
+ * suivi de l'octet de type (audio/vidéo) posé par le client émetteur.
  */
+
+export type LiveSessionRole = 'student' | 'examiner';
 
 // ── Inbound: frontend -> backend (sent as WebSocket text frames) ──
 
@@ -19,7 +25,13 @@ export interface EndSessionMessage {
   type: 'end_session';
 }
 
-/** Chat texte — relayé brut par le backend au pair, jamais persisté. */
+/** Examinateur uniquement : démarre le live sans attendre que tous les
+ * candidats aient envoyé ready_to_start. */
+export interface StartLiveMessage {
+  type: 'start_live';
+}
+
+/** Chat texte, relayé brut par le backend à tous les autres participants, jamais persisté. */
 export interface ChatMessageInbound {
   type: 'chat_message';
   text: string;
@@ -28,10 +40,10 @@ export interface ChatMessageInbound {
 export type LiveSessionInboundMessage =
   | ReadyToStartMessage
   | EndSessionMessage
+  | StartLiveMessage
   | ChatMessageInbound;
 
-// ── Outbound: backend -> frontend (received as WebSocket text frames;
-//    binary frames carry raw PCM16 audio and aren't typed here) ──
+// ── Outbound: backend -> frontend (received as WebSocket text frames) ──
 
 export interface PreparationStartedEvent {
   type: 'preparation_started';
@@ -42,22 +54,51 @@ export interface LiveStartedEvent {
   type: 'live_started';
 }
 
-export interface PeerLeftEvent {
-  type: 'peer_left';
+export interface LiveParticipant {
+  slot: number;
+  role: LiveSessionRole;
+  user_id: string;
+  name: string | null;
+  connected: boolean;
+  /** Candidats uniquement */
+  live_session_id?: string;
+  /** Candidats uniquement : a envoyé ready_to_start */
+  ready?: boolean;
 }
 
-/** Chat texte reçu du pair — le backend attache lui-même `from` au
- * relais (jamais fourni par le client émetteur), donc cette valeur est
- * fiable côté réception. */
+/** Envoyé à tous à chaque arrivée ou départ. */
+export interface ParticipantsEvent {
+  type: 'participants';
+  is_group: boolean;
+  participants: LiveParticipant[];
+}
+
+export interface StudentReadyEvent {
+  type: 'student_ready';
+  slot: number;
+}
+
+/** role/slot absents uniquement avec l'ancien backend. */
+export interface PeerLeftEvent {
+  type: 'peer_left';
+  role?: LiveSessionRole;
+  slot?: number;
+}
+
+/** Chat texte reçu — le backend attache lui-même `from` et `slot` au
+ * relais (jamais fournis par le client émetteur), donc fiables. */
 export interface ChatMessageEvent {
   type: 'chat_message';
   text: string;
-  from: 'student' | 'examiner';
+  from: LiveSessionRole;
+  slot?: number;
 }
 
 export type LiveSessionOutboundEvent =
   | PreparationStartedEvent
   | LiveStartedEvent
+  | ParticipantsEvent
+  | StudentReadyEvent
   | PeerLeftEvent
   | ChatMessageEvent;
 
@@ -65,4 +106,28 @@ export type LiveSessionOutboundEvent =
 
 export function parseLiveSessionMessage(raw: string): LiveSessionOutboundEvent {
   return JSON.parse(raw) as LiveSessionOutboundEvent;
+}
+
+// ── Types côté client (composables et composants live), pas des messages ──
+
+export type LiveSessionConnectionStatus =
+  | 'idle'
+  | 'connecting'
+  | 'preparing' // student only in practice — examiner sits in "connecting" until live_started
+  | 'live'
+  | 'ended'
+  | 'error';
+
+export interface LiveChatMessage {
+  text: string;
+  from: LiveSessionRole;
+  slot: number;
+  at: number;
+}
+
+export interface LiveSideTabItem {
+  key: string;
+  icon: string;
+  label: string;
+  badge?: number;
 }

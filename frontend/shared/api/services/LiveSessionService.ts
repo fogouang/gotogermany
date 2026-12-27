@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { CreateGroupLiveSessionRequest } from '../models/CreateGroupLiveSessionRequest';
 import type { CreateLiveSessionRequest } from '../models/CreateLiveSessionRequest';
 import type { LiveSessionListResponse } from '../models/LiveSessionListResponse';
 import type { LiveSessionResponse } from '../models/LiveSessionResponse';
@@ -27,6 +28,32 @@ export class LiveSessionService {
         return __request(OpenAPI, {
             method: 'POST',
             url: '/api/v1/live-session',
+            cookies: {
+                'access_token': accessToken,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Create Group Live Session
+     * Live de groupe : une LiveSession par candidat, même group_id, même
+     * sujet. Mêmes vérifications que la création solo, pour chaque candidat.
+     * @param requestBody
+     * @param accessToken
+     * @returns LiveSessionListResponse Successful Response
+     * @throws ApiError
+     */
+    public static createGroupLiveSessionApiV1LiveSessionGroupPost(
+        requestBody: CreateGroupLiveSessionRequest,
+        accessToken?: (string | null),
+    ): CancelablePromise<LiveSessionListResponse> {
+        return __request(OpenAPI, {
+            method: 'POST',
+            url: '/api/v1/live-session/group',
             cookies: {
                 'access_token': accessToken,
             },
@@ -146,6 +173,34 @@ export class LiveSessionService {
         return __request(OpenAPI, {
             method: 'GET',
             url: '/api/v1/live-session/{live_session_id}',
+            path: {
+                'live_session_id': liveSessionId,
+            },
+            cookies: {
+                'access_token': accessToken,
+            },
+            errors: {
+                422: `Validation Error`,
+            },
+        });
+    }
+    /**
+     * Get Live Session Group
+     * Côté examinateur : toutes les sessions du groupe (une par candidat),
+     * pour noter chacun via PATCH /{id}/notes. Réservé à l'examinateur, car
+     * la réponse contient les notes de tous les candidats.
+     * @param liveSessionId
+     * @param accessToken
+     * @returns LiveSessionListResponse Successful Response
+     * @throws ApiError
+     */
+    public static getLiveSessionGroupApiV1LiveSessionLiveSessionIdGroupGet(
+        liveSessionId: string,
+        accessToken?: (string | null),
+    ): CancelablePromise<LiveSessionListResponse> {
+        return __request(OpenAPI, {
+            method: 'GET',
+            url: '/api/v1/live-session/{live_session_id}/group',
             path: {
                 'live_session_id': liveSessionId,
             },

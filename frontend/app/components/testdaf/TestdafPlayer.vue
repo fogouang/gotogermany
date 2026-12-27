@@ -93,6 +93,7 @@ import TestdafModuleIntro from "~/components/testdaf/TestdafModuleIntro.vue";
 import TestdafTransition from "~/components/testdaf/TestdafTransition.vue";
 import TestdafTeilBody from "~/components/testdaf/TestdafTeilBody.vue";
 import TestdafHoerenAufgabe from "~/components/testdaf/TestdafHoerenAufgabe.vue";
+import { useTestdafAudio } from "~/composables/useTestdafAudio";
 
 const props = defineProps<{ oralLink: string | null; submitting: boolean }>();
 const emit = defineEmits<{
@@ -115,6 +116,7 @@ const {
   questionsOf,
 } = useTestdafBlocks();
 const flushAll = provideTestdafFlush();
+const { unlockAudio } = useTestdafAudio();
 
 const TRANSITION_SECONDS = 10;
 
@@ -257,6 +259,7 @@ async function endModule() {
 }
 
 async function beginModule() {
+  if (isHorenSlug(introModule.value?.slug)) unlockAudio();
   busy.value = true;
   try {
     await start(introIndex.value);

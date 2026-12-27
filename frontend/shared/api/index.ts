@@ -56,6 +56,7 @@ export type { CommissionRuleUpdate } from './models/CommissionRuleUpdate';
 export type { CorrectionError } from './models/CorrectionError';
 export type { CorrectionRequest } from './models/CorrectionRequest';
 export type { CorrectionResponse } from './models/CorrectionResponse';
+export type { CreateGroupLiveSessionRequest } from './models/CreateGroupLiveSessionRequest';
 export type { CreateLiveSessionRequest } from './models/CreateLiveSessionRequest';
 export type { CreditBalanceResponse } from './models/CreditBalanceResponse';
 export { CreditCardPurchaseRequest } from './models/CreditCardPurchaseRequest';

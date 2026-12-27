@@ -10,9 +10,18 @@ from pydantic import BaseModel, Field
 
 from .models import LiveSessionStatus
 
+# Taille max d'un live de groupe (examinateur non compris). Le relais est en
+# maillage (chaque flux renvoyé à tous les autres), donc on reste petit.
+MAX_GROUP_SIZE = 4
+
 
 class CreateLiveSessionRequest(BaseModel):
     student_id: UUID
+    subject_id: UUID
+
+
+class CreateGroupLiveSessionRequest(BaseModel):
+    student_ids: list[UUID] = Field(min_length=2, max_length=MAX_GROUP_SIZE)
     subject_id: UUID
 
 
@@ -21,6 +30,7 @@ class LiveSessionResponse(BaseModel):
     examiner_id: UUID
     student_id: UUID
     subject_id: UUID
+    group_id: UUID | None = None
     status: LiveSessionStatus
     created_at: datetime
     prep_started_at: datetime | None
@@ -32,6 +42,7 @@ class LiveSessionResponse(BaseModel):
     examiner_name: str | None
 
     model_config = {"from_attributes": True}
+
 
 class SubmitNotesRequest(BaseModel):
     notes: str = Field(min_length=1, max_length=5000)

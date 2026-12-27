@@ -4,7 +4,7 @@ app/modules/live_session/service.py
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID,uuid4
 
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +14,7 @@ from app.modules.users.models import User, UserRole
 from app.shared.exceptions.http import BadRequestException, NotFoundException
 
 from .models import LiveSession, LiveSessionStatus
-from .schemas import LiveSessionResponse
+from .schemas import LiveSessionResponse, MAX_GROUP_SIZE
 
 SPRECHEN_SLUGS = ("sprechen", "muendlicher_ausdruck")
 
@@ -28,7 +28,9 @@ class LiveSessionService:
 
     async def get_or_404(self, live_session_id: UUID) -> LiveSession:
         result = await self.db.execute(
-            select(LiveSession).where(LiveSession.id == live_session_id)
+            select(LiveSession)
+            .where(LiveSession.id == live_session_id)
+            .execution_options(populate_existing=True)
         )
         session = result.scalar_one_or_none()
         if session is None:
@@ -89,6 +91,70 @@ class LiveSessionService:
         await self.db.refresh(session)
         return session
 
+    # ── Mode groupe ──────────────────────────────────────
+
+    async def create_group_session(
+        self, examiner_id: UUID, student_ids: list[UUID], subject_id: UUID
+    ) -> list[LiveSession]:
+        """Une LiveSession par candidat, toutes liées par le même group_id :
+        notes, historique et statut restent individuels."""
+        from app.modules.training_sessions.service import TrainingSessionService
+
+        unique_ids = list(dict.fromkeys(student_ids))
+        if len(unique_ids) < 2:
+            raise BadRequestException(detail="Une session de groupe nécessite au moins 2 candidats.")
+        if len(unique_ids) > MAX_GROUP_SIZE:
+            raise BadRequestException(detail=f"Maximum {MAX_GROUP_SIZE} candidats par session de groupe.")
+
+        examiner = await self._get_user_or_404(examiner_id)
+        training_service = TrainingSessionService(self.db)
+        for student_id in unique_ids:
+            await training_service.assert_can_launch_live_session(examiner, student_id)
+
+        await self._check_subject_has_sprechen(subject_id)
+
+        group_id = uuid4()
+        sessions = [
+            LiveSession(
+                examiner_id=examiner_id,
+                student_id=student_id,
+                subject_id=subject_id,
+                group_id=group_id,
+                status=LiveSessionStatus.waiting,
+            )
+            for student_id in unique_ids
+        ]
+        self.db.add_all(sessions)
+        await self.db.commit()
+        return await self.get_group_members(sessions[0])
+
+    @staticmethod
+    def bridge_key(session: LiveSession) -> UUID:
+        """Clé du pont WebSocket : group_id en mode groupe, sinon l'id de la session."""
+        return session.group_id or session.id
+
+    async def get_group_members(self, session: LiveSession) -> list[LiveSession]:
+        """Toutes les sessions du groupe, dans un ordre stable (sert aux slots audio).
+        Session solo : renvoie [session]."""
+        if session.group_id is None:
+            return [session]
+        result = await self.db.execute(
+            select(LiveSession)
+            .where(LiveSession.group_id == session.group_id)
+            .order_by(LiveSession.created_at, LiveSession.id)
+            .execution_options(populate_existing=True)
+        )
+        return list(result.scalars().all())
+
+    async def participant_names(self, members: list[LiveSession]) -> dict[UUID, str]:
+        ids = {m.student_id for m in members}
+        ids.add(members[0].examiner_id)
+        return await self._fetch_names(ids)
+
+    async def mark_group_ended(self, members: list[LiveSession]) -> None:
+        for member in members:
+            await self.mark_ended(member.id)
+            
     # ── Transitions de statut ────────────────────────────
 
     async def mark_preparing(self, live_session_id: UUID) -> LiveSession:
@@ -107,6 +173,8 @@ class LiveSessionService:
     async def mark_live(self, live_session_id: UUID) -> LiveSession:
         """Appelé quand l'étudiant envoie ready_to_start après sa prépa."""
         session = await self.get_or_404(live_session_id)
+        if session.status == LiveSessionStatus.ended:
+            return session
         now = datetime.now(timezone.utc)
         if session.prep_started_at is None:
             session.prep_started_at = now
@@ -177,6 +245,7 @@ class LiveSessionService:
             notes_sent_at=session.notes_sent_at,
             student_name=names.get(session.student_id),
             examiner_name=names.get(session.examiner_id),
+            group_id=session.group_id,
         )
 
     async def to_response(self, session: LiveSession) -> LiveSessionResponse:

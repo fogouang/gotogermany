@@ -4,8 +4,12 @@ import { LiveSessionService, OpenAPI } from "#shared/api";
 import type {
   LiveSessionResponse,
   CreateLiveSessionRequest,
+  CreateGroupLiveSessionRequest,
   SubmitNotesRequest,
 } from "#shared/api";
+
+// Doit rester aligné avec MAX_GROUP_SIZE dans app/modules/live_session/schemas.py
+export const MAX_LIVE_GROUP_SIZE = 4;
 
 interface LiveSessionState {
   launched: LiveSessionResponse[];
@@ -61,8 +65,6 @@ export const useLiveSessionStore = defineStore("liveSession", {
     }> {
       const accessToken = this._ensureApiConfig();
       try {
-        // NOTE : nom de méthode à confirmer une fois le client OpenAPI
-        // régénéré, même remarque que pour getSession() plus haut.
         const content =
           await LiveSessionService.getLiveSessionSubjectApiV1LiveSessionLiveSessionIdSubjectGet(
             liveSessionId,
@@ -100,6 +102,53 @@ export const useLiveSessionStore = defineStore("liveSession", {
         return { success: false, error: this.error ?? undefined };
       } finally {
         this.loading = false;
+      }
+    },
+
+    /** Live de groupe : une session par candidat, même group_id. */
+    async createGroupSession(data: CreateGroupLiveSessionRequest): Promise<{
+      success: boolean;
+      sessions?: LiveSessionResponse[];
+      error?: string;
+    }> {
+      const accessToken = this._ensureApiConfig();
+      this.loading = true;
+      this.error = null;
+      try {
+        const response =
+          await LiveSessionService.createGroupLiveSessionApiV1LiveSessionGroupPost(
+            data,
+            accessToken,
+          );
+        this.launched.unshift(...response.items);
+        return { success: true, sessions: response.items };
+      } catch (error: any) {
+        this.error = error.body?.detail || "Erreur lors du lancement de la session de groupe";
+        return { success: false, error: this.error ?? undefined };
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    /** Toutes les sessions du groupe (une par candidat). Solo : [session]. */
+    async getGroup(liveSessionId: string): Promise<{
+      success: boolean;
+      sessions?: LiveSessionResponse[];
+      error?: string;
+    }> {
+      const accessToken = this._ensureApiConfig();
+      try {
+        const response =
+          await LiveSessionService.getLiveSessionGroupApiV1LiveSessionLiveSessionIdGroupGet(
+            liveSessionId,
+            accessToken,
+          );
+        return { success: true, sessions: response.items };
+      } catch (error: any) {
+        return {
+          success: false,
+          error: error.body?.detail || "Erreur chargement du groupe",
+        };
       }
     },
 

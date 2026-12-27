@@ -8,6 +8,7 @@ export type LiveSessionResponse = {
     examiner_id: string;
     student_id: string;
     subject_id: string;
+    group_id?: (string | null);
     status: LiveSessionStatus;
     created_at: string;
     prep_started_at: (string | null);

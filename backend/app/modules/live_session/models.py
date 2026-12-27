@@ -60,6 +60,14 @@ class LiveSession(Base, UUIDMixin, TimestampMixin):
         doc="Sujet Sprechen existant, choisi par l'examinateur dans la banque déjà en place",
     )
 
+    group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+        doc="Identifiant partagé par les sessions d'un même live de groupe "
+            "(une LiveSession par candidat). NULL = session solo classique.",
+    )
+    
     status: Mapped[LiveSessionStatus] = mapped_column(
         Enum(LiveSessionStatus, name="live_session_status"),
         default=LiveSessionStatus.waiting,
